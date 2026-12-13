@@ -285,6 +285,7 @@ extension/                 Chrome eklentisi (Manifest V3) / Chrome extension
     x-awake.js             Arka plandaki sekmede X'in kaydırma/yükleme döngüsünü sürdürür
                            keeps X scrolling and loading while the tab is in the background
     x-dom.js               X sayfa yapısı: eski (data-testid) ve yeni arayüz / X page structure: old and new UI
+    launcher.js            Sayfanın sağ altındaki panel düğmesi (X ve Instagram) / Floating panel button (X and Instagram)
     x.js                   X: beğeni, takip, takipten çıkma, temizlik / like, follow, unfollow, cleanup
     instagram.js           Instagram: tarama, filtreli takip, takipten çıkma / scan, filtered follow, unfollow
   sidepanel/               Yan panel arayüzü / side panel UI
