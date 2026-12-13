@@ -178,6 +178,7 @@
   // ---------------------------------------------------------------- planlar (görev sırası)
   // queuePlans = { plans: [plan], activeId }
   // plan = { id, name, color, steps, after: 'stop'|'loop'|'plan', next, onError: 'stop'|'next',
+  //          fill: 'next'|'following'|'off',
   //          schedule: { on, days: [0-6 (Pazar=0)], time: 'SS:DD' }, createdAt, updatedAt }
   const PLAN_COLORS = ['amber', 'green', 'blue', 'pink', 'violet', 'teal'];
 
@@ -193,6 +194,9 @@
       after: p && ['stop', 'loop', 'plan'].includes(p.after) ? p.after : p && p.loop ? 'loop' : 'stop',
       next: (p && p.next) || '',
       onError: p && p.onError === 'next' ? 'next' : 'stop',
+      // Takip adımı hedefe ulaşamazsa eksiği nereden tamamla: sonraki takip adımının kaynağı (varsayılan),
+      // aynı hesabın takip ettikleri ya da hiç. Eski true/false değerleri de okunur.
+      fill: p && (p.fill === false || p.fill === 'off') ? 'off' : p && p.fill === 'following' ? 'following' : 'next',
       schedule: { on: !!s.on, days, time },
       createdAt: (p && p.createdAt) || Date.now(),
       updatedAt: (p && p.updatedAt) || Date.now()
@@ -229,6 +233,41 @@
 
   g.XO_PLAN_COLORS = PLAN_COLORS;
   g.xoNormPlan = normPlan;
+  // Plan adımının sayısı; daha önce başka bir adımın eksiğini kapatmak için bu adımdan "ödünç"
+  // alınan takipler düşülür (borrow: { [adımId]: sayı }).
+  function stepCount(step, borrow) {
+    const n = Math.max(1, Math.round(Number(step && step.count) || 1));
+    return Math.max(0, n - Math.max(0, Number((borrow || {})[step && step.id]) || 0));
+  }
+
+  // Eksiğin nereden tamamlanacağı. Plan toplamı aşılmasın diye tamamlanan kişiler her zaman aynı
+  // türden (X takip / Instagram takip) sonraki adımın kotasından düşülür: budget o adımdır, n de
+  // alınabilecek en çok kişi. step, görevin çalışacağı kaynaktır:
+  // - 'next': sonraki adımın kendi kaynağı
+  // - 'following': aynı hesabın takip ettikleri (kaynak zaten takip edilenlerse takipçileri);
+  //   adımın kaynağı bir hesap değilse (arama, gönderi, kendi listen) sonraki adımın kaynağı.
+  const FILL_KINDS = new Set(['follow', 'igfollow']);
+  const ACCOUNT_LISTS = new Set(['followers', 'verified', 'following']);
+  function planFillSource(steps, index, short, borrow, mode = 'next') {
+    const cur = steps && steps[index];
+    if (mode === 'off' || !cur || !FILL_KINDS.has(cur.kind) || !(short > 0)) return null;
+    for (let i = index + 1; i < steps.length; i++) {
+      if (steps[i].kind !== cur.kind) continue;
+      const left = stepCount(steps[i], borrow);
+      if (left <= 0) continue;
+      const n = Math.min(short, left);
+      const src = cur.source || 'followers';
+      if (mode === 'following' && ACCOUNT_LISTS.has(src) && String(cur.target || '').trim()) {
+        const list = src === 'following' ? 'followers' : 'following';
+        return { step: { ...cur, source: list }, budget: steps[i], index: i, n, from: 'account', list };
+      }
+      return { step: steps[i], budget: steps[i], index: i, n, from: 'next' };
+    }
+    return null;
+  }
+
+  g.xoStepCount = stepCount;
+  g.xoPlanFillSource = planFillSource;
   g.xoNormPlans = normPlans;
   g.xoNextPlanRun = nextPlanRun;
 

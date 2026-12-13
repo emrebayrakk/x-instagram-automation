@@ -260,12 +260,13 @@ async function runStep() {
       run.index = 0;
       run.cycle = (run.cycle || 1) + 1;
       run.done = {};
+      run.borrow = {};
       await addLog('x', 'info', 'queueLoop', { n: run.cycle, name: run.planName || '' });
     } else if (next && next.steps.some((s) => QUEUE_TASK[s.kind])) {
       // Plan zinciri: bu plan bitti, sıradaki plana geç (A -> B -> A da olabilir, döngü gibi çalışır).
       await notePlan(run.planId, 'done');
       await addLog('x', 'info', 'planChain', { from: run.planName || '', name: next.name });
-      Object.assign(run, { planId: next.id, planName: next.name, index: 0, done: {}, chain: (run.chain || 0) + 1 });
+      Object.assign(run, { planId: next.id, planName: next.name, index: 0, done: {}, borrow: {}, chain: (run.chain || 0) + 1 });
       await saveRun(run);
       await notePlan(next.id, 'running');
       return runStep();
@@ -287,7 +288,17 @@ async function runStep() {
   }
 
   const task = QUEUE_TASK[step.kind];
-  const r = await startTask(task, { ...stepPayload(step), overrides: stepOverrides(step), queueStep: step.id });
+  // Önceki bir adımın eksiğini bu adımdan tamamladıysak kalan kadarını yap; hiç kalmadıysa geç.
+  const count = xoStepCount(step, run.borrow);
+  if (count <= 0) {
+    run.done = { ...(run.done || {}), [step.id]: 'done' };
+    run.index++;
+    await saveRun(run);
+    await addLog('x', 'info', 'queueStepCovered', { n: run.index, total: steps.length });
+    return runStep();
+  }
+  const sized = { ...step, count };
+  const r = await startTask(task, { ...stepPayload(sized), overrides: stepOverrides(sized), queueStep: step.id });
   if (!r.ok) {
     if (r.error === 'errPlatformBusy') {
       // Elle başlatılmış bir görev çalışıyor: bir dakika sonra yeniden dene.
@@ -299,9 +310,29 @@ async function runStep() {
     }
     return endQueue(run, 'error', 'queueStartFail', { e: r.error || '' });
   }
-  Object.assign(run, { phase: 'task', waitUntil: 0 });
+  Object.assign(run, { phase: 'task', waitUntil: 0, target: count, fill: null });
   await saveRun(run);
   await addLog('x', 'info', 'queueStep', { n: run.index + 1, total: steps.length, task });
+}
+
+// Takip adımı hedefe ulaşmadan bittiyse eksiği sonraki takip adımının kaynağından tamamla.
+// Başlatıldıysa true döner; adım aynı kalır (panel ilerlemeyi aynı satırda gösterir).
+async function startFill(cfg, run, got) {
+  if (run.fill) return false;
+  const steps = cfg.steps || [];
+  const short = (run.target || 0) - got;
+  const src = xoPlanFillSource(steps, run.index, short, run.borrow, cfg.fill);
+  if (!src) return false;
+  const task = QUEUE_TASK[src.step.kind];
+  const sized = { ...src.step, count: src.n };
+  const r = await startTask(task, { ...stepPayload(sized), overrides: stepOverrides(sized), queueStep: run.stepId });
+  if (!r.ok) return false;
+  run.fill = { src: src.budget.id, need: src.n, have: got };
+  Object.assign(run, { phase: 'task', waitUntil: 0 });
+  await saveRun(run);
+  const p = { n: run.index + 1, short, got, target: run.target, m: src.index + 1, k: src.n, h: String(src.step.target || '').trim() };
+  await addLog('x', 'info', src.from === 'account' ? (src.list === 'following' ? 'queueFillFollowing' : 'queueFillFollowers') : 'queueFill', p);
+  return true;
 }
 
 // Planı başlat (queueSerial içinden çağrılır). planId verilmezse panelde seçili plan.
@@ -360,6 +391,20 @@ function queueOnTaskEnd(task, status, rec) {
   return queueSerial(async () => {
     const { cfg, run } = await readQueue();
     if (!run || !run.running || run.phase !== 'task' || !rec || rec.queueStep !== run.stepId) return;
+    const got = (rec.counts && rec.counts.done) || 0;
+    // Eksik tamamlama bitti: alınanları kaynak adımın kotasından düş, sonra normal akışa dön.
+    if (run.fill) {
+      const f = run.fill;
+      run.borrow = { ...(run.borrow || {}), [f.src]: ((run.borrow || {})[f.src] || 0) + got };
+      run.fill = null;
+      if (status === 'stopped') return endQueue(run, 'stopped', 'queueStopped');
+      await addLog('x', got < f.need ? 'warn' : 'ok', 'queueFillDone', { n: run.index + 1, got: f.have + got, target: run.target });
+      run.done = { ...(run.done || {}), [run.stepId]: 'done' };
+      run.index++;
+      await saveRun(run);
+      return runStep();
+    }
+    if (status === 'done' && got < (run.target || 0) && (await startFill(cfg, run, got))) return;
     run.done = { ...(run.done || {}), [run.stepId]: status };
     if (status === 'done') {
       run.index++;

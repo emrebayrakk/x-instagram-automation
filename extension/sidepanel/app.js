@@ -1317,7 +1317,11 @@ SLOTS.qsteps = () => {
     else if (cur && run.phase === 'task') {
       const r = S.tasks[Q_TASK[st.kind]];
       const c = (r && r.counts) || {};
-      extra = st.count ? `<span class="qprog mono">${c.done || 0}/${st.count} · ${esc(T('cntSkipped'))} ${c.skipped || 0}</span>` : '';
+      // Eksik tamamlanırken sayaç, adımın kendi takipleriyle sonraki adımdan alınanları birlikte gösterir.
+      const have = (run.fill ? run.fill.have || 0 : 0) + (c.done || 0);
+      const total = run.target || st.count;
+      const fillNote = run.fill ? ` · ${esc(T('qFilling'))}` : '';
+      extra = st.count ? `<span class="qprog mono">${have}/${total} · ${esc(T('cntSkipped'))} ${c.skipped || 0}${fillNote}</span>` : '';
     }
     const mark = state === 'done' ? '✓' : state === 'bad' ? '!' : String(i + 1);
     const editable = !running || i > run.index;
@@ -1352,6 +1356,7 @@ SLOTS.psettings = () => {
     ? `<label class="field"><span>${esc(T('planNext'))}</span><select data-popt="next">${others.map((o) => `<option value="${esc(o.id)}" ${o.id === p.next ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label>`
     : `<p class="note warn">${esc(T('planNoOther'))}</p>`}
     <div class="field"><span>${esc(T('qOnError'))}</span>${seg('onError', [['stop', 'planErrStop'], ['next', 'qOnErrorNext']])}</div>
+    <div class="field"><span>${esc(T('planFill'))}</span>${seg('fill', [['next', 'planFillNext'], ['following', 'planFillFollowing'], ['off', 'planFillOff']])}<small class="hint">${esc(T('planFillHint'))}</small></div>
     <div class="psched">
       <label class="switch"><input type="checkbox" role="switch" data-popt="sched-on" ${sc.on ? 'checked' : ''}><i aria-hidden="true"></i><span><b>${esc(T('planSchedule'))}</b><small>${esc(T('planScheduleOn'))}</small></span></label>
       ${sc.on ? `<div class="psched-body">
@@ -1396,7 +1401,7 @@ function planDialog({ title, name, color, ok }) {
 function planFile(plans) {
   return {
     app: 'x-otomasyon', kind: 'plans', version: 1, exportedAt: new Date().toISOString(),
-    plans: plans.map(({ id, name, color, steps, after, next, onError, schedule }) => ({ id, name, color, steps, after, next, onError, schedule }))
+    plans: plans.map(({ id, name, color, steps, after, next, onError, fill, schedule }) => ({ id, name, color, steps, after, next, onError, fill, schedule }))
   };
 }
 
@@ -1556,6 +1561,7 @@ Object.assign(ACTIONS_EXTRA, {
       if (v === 'plan' && !planById(p.next)) { const o = S.plans.plans.find((x) => x.id !== p.id); p.next = o ? o.id : ''; }
     }
     if (k === 'onError') p.onError = v === 'next' ? 'next' : 'stop';
+    if (k === 'fill') p.fill = ['next', 'following', 'off'].includes(v) ? v : 'next';
     await savePlans(p);
     renderDynamic(['psettings', 'phead', 'pstate']);
   },
@@ -1802,15 +1808,9 @@ function confirmDialog({ title, body, ok, danger }) {
   });
 }
 
+// lib/download.js: eklentinin indirme API'si, yoksa <a download>.
 function download(name, text, type) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  return xoDownload(name, text, type).catch((e) => console.error('[xo] download', e));
 }
 
 async function copyText(text) {
