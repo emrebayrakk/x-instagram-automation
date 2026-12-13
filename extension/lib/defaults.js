@@ -177,7 +177,7 @@
 
   // ---------------------------------------------------------------- planlar (görev sırası)
   // queuePlans = { plans: [plan], activeId }
-  // plan = { id, name, color, steps, after: 'stop'|'loop'|'plan', next, onError: 'stop'|'next',
+  // plan = { id, name, color, steps, after: 'stop'|'loop'|'plan', next, onError: 'stop'|'next', fill: bool,
   //          schedule: { on, days: [0-6 (Pazar=0)], time: 'SS:DD' }, createdAt, updatedAt }
   const PLAN_COLORS = ['amber', 'green', 'blue', 'pink', 'violet', 'teal'];
 
@@ -193,6 +193,8 @@
       after: p && ['stop', 'loop', 'plan'].includes(p.after) ? p.after : p && p.loop ? 'loop' : 'stop',
       next: (p && p.next) || '',
       onError: p && p.onError === 'next' ? 'next' : 'stop',
+      // Takip adımı hedefe ulaşamazsa eksiği sonraki takip adımının kaynağından tamamla (varsayılan açık).
+      fill: !(p && p.fill === false),
       schedule: { on: !!s.on, days, time },
       createdAt: (p && p.createdAt) || Date.now(),
       updatedAt: (p && p.updatedAt) || Date.now()
@@ -229,6 +231,30 @@
 
   g.XO_PLAN_COLORS = PLAN_COLORS;
   g.xoNormPlan = normPlan;
+  // Plan adımının sayısı; daha önce başka bir adımın eksiğini kapatmak için bu adımdan "ödünç"
+  // alınan takipler düşülür (borrow: { [adımId]: sayı }).
+  function stepCount(step, borrow) {
+    const n = Math.max(1, Math.round(Number(step && step.count) || 1));
+    return Math.max(0, n - Math.max(0, Number((borrow || {})[step && step.id]) || 0));
+  }
+
+  // Eksiği tamamlayacak adım: aynı türden (X takip / Instagram takip) sonraki ilk adım, hâlâ kotası
+  // varsa. Dönen n, bu adımdan alınabilecek en çok kişi sayısıdır.
+  const FILL_KINDS = new Set(['follow', 'igfollow']);
+  function planFillSource(steps, index, short, borrow) {
+    const cur = steps && steps[index];
+    if (!cur || !FILL_KINDS.has(cur.kind) || !(short > 0)) return null;
+    for (let i = index + 1; i < steps.length; i++) {
+      if (steps[i].kind !== cur.kind) continue;
+      const left = stepCount(steps[i], borrow);
+      if (left <= 0) continue;
+      return { step: steps[i], index: i, n: Math.min(short, left) };
+    }
+    return null;
+  }
+
+  g.xoStepCount = stepCount;
+  g.xoPlanFillSource = planFillSource;
   g.xoNormPlans = normPlans;
   g.xoNextPlanRun = nextPlanRun;
 
