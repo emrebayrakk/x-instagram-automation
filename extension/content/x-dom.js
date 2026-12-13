@@ -28,7 +28,14 @@
     social: /(reposted|retweeted|yeniden gönderdi|pinned|sabitlenmiş|sabitlendi|liked|beğendi|hat reposted|angeheftet|reposteó|fijado|a reposté|épinglé|ha repostato|fissato)/i,
     pending: /^(pending|beklemede|bekliyor|ausstehend|pendiente|en attente|in attesa)$/i,
     undoRepost: /(undo repost|undo retweet|yeniden göndermeyi geri al|geri al|rückgängig|deshacer|annuler|annulla)/i,
-    quote: /(quote|alıntı|zitieren|citar|citer|cita)/i
+    quote: /(quote|alıntı|zitieren|citar|citer|cita)/i,
+    // Takip düğmesinin metni (yapıdan durum okunamazsa).
+    following: /^(following|takip ediliyor|takiptesin|takip etmeyi bırak|unfollow|takibi bırak|folge ich|entfolgen|siguiendo|dejar de seguir|abonné|abonnement|ne plus suivre|segui già|smetti di seguire)$/i,
+    follow: /^(follow|follow back|takip et|geri takip et|folgen|zurückfolgen|seguir|seguir también|suivre|suivre en retour|segui|ricambia)$/i,
+    // Onay penceresinde aranacak eylem: takibi bırakma.
+    unfollow: /(unfollow|takibi bırak|takip etmeyi bırak|entfolgen|dejar de seguir|ne plus suivre|smetti di seguire)/i,
+    // Hiçbir koşulda tıklanmayacak düğmeler.
+    danger: /(block|engelle|report|bildir|şikayet|mute|sessize|blockieren|melden|stummschalten|bloquear|denunciar|silenciar|bloquer|signaler|masquer|blocca|segnala|silenzia|delete|sil\b|löschen|eliminar|supprimer|elimina)/i
   };
   const AD_LABELS = new Set(['ad', 'promoted', 'reklam', 'sponsorlu', 'anzeige', 'gesponsert', 'anuncio',
     'promocionado', 'publicité', 'sponsorisé', 'annuncio', 'sponsorizzato']);
@@ -39,10 +46,13 @@
     (!document.querySelector(T('primaryColumn')) && !!document.querySelector('[data-engagement-action], [data-slot^="xds-"]'));
 
   // Ana sütun: eski arayüzde primaryColumn, yenisinde <main>. Sağ sütundaki öneriler dışarıda kalır.
-  const primary = () => document.querySelector(T('primaryColumn')) || document.querySelector('main');
+  // İkisi de yoksa sayfanın gövdesi (yan sütun ayrıca dışarıda bırakılır).
+  const primary = () => document.querySelector(T('primaryColumn')) || document.querySelector('main, [role="main"]') || document.body;
+  const SIDE = 'aside, [role="complementary"], [data-testid="sidebarColumn"], nav, header, [role="navigation"], [role="banner"]';
+  const inSide = (el) => !!el.closest(SIDE);
   const inPrimary = (el) => {
     const p = primary();
-    return !!(p && p.contains(el));
+    return !!(p && p.contains(el)) && !inSide(el);
   };
 
   // Bir öğe gerçekten bu gönderiye mi ait (alıntılanan gönderiye ya da iç içe başka bir article'a değil)?
@@ -58,7 +68,7 @@
     const legacy = document.querySelectorAll(`article${T('tweet')}`);
     if (legacy.length) return [...legacy];
     const p = primary();
-    return p ? [...p.querySelectorAll(TWEET_NEW)] : [];
+    return p ? [...p.querySelectorAll(TWEET_NEW)].filter((a) => !inSide(a)) : [];
   }
 
   function tweetText(art) {
@@ -203,11 +213,35 @@
       const id = legacy.getAttribute('data-testid') || '';
       return { btn: legacy, state: id.endsWith('-unfollow') ? 'following' : id.endsWith('-cancel') ? 'pending' : 'none' };
     }
-    const btn = cell.querySelector('button[data-slot="xds-button"][aria-label*="@"], span.inline-grid > button[aria-label*="@"]');
+    const btn = followButton(cell);
     if (!btn) return null;
-    const label = (btn.textContent || '').trim();
+    const label = (btn.textContent || '').replace(/\s+/g, ' ').trim();
     if (RE.pending.test(label)) return { btn, state: 'pending' };
-    return { btn, state: btn.getAttribute('aria-haspopup') === 'dialog' ? 'following' : 'none' };
+    if (btn.getAttribute('aria-haspopup') === 'dialog' || btn.getAttribute('aria-pressed') === 'true' || RE.following.test(label)) {
+      return { btn, state: 'following' };
+    }
+    return { btn, state: 'none' };
+  }
+
+  // Yeni arayüzde takip düğmesi: önce bilinen yapı, sonra aria-label'ı "@kullanıcı" ile biten ya da
+  // metni takip/takipte olan düğme. Avatar ya da profil kartı açan düğmeler (içinde resim olan) sayılmaz.
+  const LABEL_HANDLE = /@[A-Za-z0-9_]{1,15}\s*$/;
+  const KNOWN_FOLLOW = 'button[data-slot="xds-button"][aria-label*="@"], span.inline-grid > button[aria-label*="@"]';
+  const noHandle = (t) => String(t || '').replace(/@[A-Za-z0-9_]{1,15}/g, ' ');
+  const isDanger = (el) => RE.danger.test(noHandle(el.getAttribute('aria-label'))) || RE.danger.test(noHandle(el.textContent));
+  function isFollowButton(b) {
+    if (!b.matches('button, [role="button"]')) return false;
+    if (b.matches(KNOWN_FOLLOW)) return true;
+    if (b.querySelector('img, video') || isDanger(b)) return false;
+    const label = (b.getAttribute('aria-label') || '').trim();
+    const text = (b.textContent || '').replace(/\s+/g, ' ').trim();
+    // Metni tam olarak "Takip et" / "Takip ediliyor" olan düğme, satırın tamamı bağlantı olsa bile sayılır.
+    if (RE.follow.test(text) || RE.following.test(text) || RE.pending.test(text)) return true;
+    return !b.closest('a[href]') && LABEL_HANDLE.test(label) && !!text && text.length <= 30;
+  }
+  function followButton(root) {
+    return root.querySelector(KNOWN_FOLLOW) ||
+      [...root.querySelectorAll('button, [role="button"]')].find(isFollowButton) || null;
   }
 
   // Liste satırları: eski arayüzde UserCell, yenisinde ana sütundaki <li> (içinde gönderi olmayan,
@@ -217,11 +251,47 @@
     if (legacy.length) return legacy;
     const p = primary();
     if (!p) return [];
-    return [...p.querySelectorAll('li, [role="listitem"]')].filter((li) => {
-      if (li.querySelector('article, li') || li.closest(EMBED)) return false;
-      if (![...li.querySelectorAll('a[href^="/"]')].some((a) => HANDLE_HREF.test(a.getAttribute('href') || ''))) return false;
+    const items = [...p.querySelectorAll('li, [role="listitem"]')].filter((li) => {
+      if (li.querySelector('article, li') || li.closest(EMBED) || inSide(li)) return false;
+      if (!cellHandle(li)) return false;
       return !!(followControl(li) || li.querySelector('.x-avatar, img[alt^="@"], img[src*="profile_images"], img[src*="default_profile"]'));
     });
+    return items.length ? items : rowsFromButtons(p);
+  }
+
+  const handleLinks = (el) => [...el.querySelectorAll('a[href^="/"], [data-href^="/"]')]
+    .filter((a) => HANDLE_HREF.test(a.getAttribute('href') || a.getAttribute('data-href') || ''));
+
+  // Satırdaki kullanıcı adı: profil bağlantısı, satırın kendi data-href'i, takip düğmesinin
+  // aria-label'ı ("Takip et @x") ya da metindeki ilk @kullanıcı.
+  function cellHandle(cell) {
+    for (const el of [cell, ...handleLinks(cell)]) {
+      const m = (el.getAttribute('href') || el.getAttribute('data-href') || '').match(HANDLE_HREF);
+      if (m) return m[1];
+    }
+    const fb = followButton(cell);
+    const lm = fb && (fb.getAttribute('aria-label') || '').match(/@([A-Za-z0-9_]{1,15})\s*$/);
+    if (lm) return lm[1];
+    const tm = (cell.textContent || '').match(/@([A-Za-z0-9_]{1,15})/);
+    return tm ? tm[1] : '';
+  }
+
+  // Satırlar <li> değilse: her takip düğmesinden yukarı çık; tek bir takip düğmesi ve bir profil
+  // bağlantısı taşıyan en geniş kap o kişinin satırıdır.
+  function rowsFromButtons(p) {
+    const out = [];
+    const seen = new Set();
+    for (const b of p.querySelectorAll('button, [role="button"]')) {
+      if (inSide(b) || b.closest('article') || !isFollowButton(b)) continue;
+      let row = null;
+      for (let el = b.parentElement; el && el !== p; el = el.parentElement) {
+        if (el.querySelector('article')) break;
+        if ([...el.querySelectorAll('button, [role="button"]')].filter(isFollowButton).length > 1) break;
+        if (cellHandle(el)) row = el;
+      }
+      if (row && !seen.has(row)) { seen.add(row); out.push(row); }
+    }
+    return out;
   }
 
   function extractBio(cell, handle) {
@@ -235,11 +305,7 @@
   }
 
   function parseCell(cell) {
-    let handle = '';
-    for (const a of cell.querySelectorAll('a[href^="/"]')) {
-      const m = (a.getAttribute('href') || '').match(HANDLE_HREF);
-      if (m) { handle = m[1]; break; }
-    }
+    const handle = cellHandle(cell);
     const text = cell.innerText || '';
     const first = text.split('\n').map((x) => x.trim()).filter(Boolean)[0] || '';
     const name = handle ? first.replace('@' + handle, '').trim() : first;
@@ -267,7 +333,9 @@
 
   // Onay penceresindeki eylem düğmesi. Eski: confirmationSheetConfirm. Yeni: düğmenin metni pencere
   // başlığında geçer ("@x takibi bırakılsın mı?" → "Takibi bırak"); İptal geçmez. Bulunamazsa son düğme.
-  function confirmButton(ignore) {
+  // want verilirse (ör. RE.unfollow) önce metni ona uyan düğme seçilir. Engelle, sessize al, bildir
+  // ya da sil gibi düğmeler hiçbir zaman seçilmez; emin olunamazsa null döner ve görev durur.
+  function confirmButton(ignore, want) {
     const legacy = document.querySelector(T('confirmationSheetConfirm'));
     if (legacy) return legacy;
     const open = dialogs().filter((d) => !(ignore && ignore.has(d)));
@@ -275,14 +343,22 @@
     if (!dlg) return null;
     const heading = (dlg.querySelector('h1, h2, h3, [role="heading"]') || {}).textContent || '';
     const h = heading.trim().toLowerCase();
-    const buttons = [...dlg.querySelectorAll('button')].filter((b) => (b.textContent || '').trim());
+    const buttons = [...dlg.querySelectorAll('button, [role="button"], [role="menuitem"]')].filter((b) => {
+      const t = (b.textContent || '').trim();
+      return t && !isDanger(b);
+    });
     if (!buttons.length) return null;
+    if (want) {
+      const hit = buttons.find((b) => want.test((b.textContent || '').trim()));
+      if (hit) return hit;
+    }
     const words = (s) => s.toLowerCase().split(/[\s?!.,]+/).filter((w) => w.length > 2);
     const byHeading = h && buttons.find((b) => {
       const t = (b.textContent || '').trim().toLowerCase();
       return h.includes(t) || words(t).some((w) => h.includes(w));
     });
-    return byHeading || (buttons.length >= 2 ? buttons[buttons.length - 1] : null);
+    // Son çare yalnızca iki düğmeli basit onay penceresi (biri İptal).
+    return byHeading || (buttons.length === 2 && !want ? buttons[1] : null);
   }
 
   // Yeniden gönderi menüsündeki "geri al" seçeneği. Eski: unretweetConfirm. Yeni: menuitem.
@@ -330,8 +406,21 @@
     return p ? [...p.querySelectorAll('[role="tablist"] [role="tab"]')] : [];
   };
 
+  // Panel kaydına yazılan kısa durum: hangi arayüz, sayfada ne bulundu.
+  function diag() {
+    const p = primary();
+    return {
+      ui: isNew() ? 'new' : document.querySelector(T('primaryColumn')) ? 'legacy' : '?',
+      v: document.documentElement.getAttribute('data-app-version') || '-',
+      col: p === document.body ? 'body' : p.matches(T('primaryColumn')) ? 'primaryColumn' : p.tagName.toLowerCase(),
+      tweets: tweets().length,
+      cells: cells().length,
+      me: detectUsername() || '-'
+    };
+  }
+
   globalThis.XDOM = {
-    RE, isNew, primary, tweets, tweetText, tweetInfo, action, timeLink, permalink, idTime,
+    diag, RE, isNew, primary, tweets, tweetText, tweetInfo, action, timeLink, permalink, idTime,
     cells, parseCell, followControl, confirmButton, snapshotDialogs, undoRepostItem,
     detectUsername, looksSignedIn, emptyState, listReady, feedTabs, handleOf, isDefaultAvatar
   };

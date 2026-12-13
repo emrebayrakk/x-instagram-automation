@@ -195,9 +195,10 @@
     ctx.log('info', 'likeStart', { max: s.maxPerSession, min: sec(s.minDelayMs), max2: sec(s.maxDelayMs) });
 
     if (!(await waitFor(() => D.tweets()[0] || D.emptyState(), 25000, ctl))) {
-      if (ctl.running) ctx.log('error', 'timelineErr');
+      if (ctl.running) { ctx.log('error', 'timelineErr'); ctx.log('warn', 'xDiag', D.diag()); }
       return { status: 'error' };
     }
+    ctx.log('info', 'xDiag', D.diag());
     if (tgt.home) await selectFeed(ctx, s.feed);
     else ctx.log('info', tgt.log[0], tgt.log[1]);
     await waitFor(() => D.tweets()[0], 15000, ctl);
@@ -305,7 +306,7 @@
     if (!ctl.running || !btn.isConnected) return 'gone';
     const before = D.snapshotDialogs();
     btn.click();
-    const sheet = await waitFor(() => D.confirmButton(before), 6000, ctl);
+    const sheet = await waitFor(() => D.confirmButton(before, D.RE.unfollow), 6000, ctl);
     if (!sheet) return 'noconfirm';
     sheet.click();
     const done = await waitFor(() => {
@@ -329,9 +330,10 @@
     ctx.log('info', 'unfollowStart', { max: s.maxPerSession, min: sec(s.minDelayMs), max2: sec(s.maxDelayMs) });
 
     if (!(await waitFor(listReady, 25000, ctl))) {
-      if (ctl.running) ctx.log('error', 'unfollowOpenErr');
+      if (ctl.running) { ctx.log('error', 'unfollowOpenErr'); ctx.log('warn', 'xDiag', D.diag()); }
       return { status: 'error' };
     }
+    ctx.log('info', 'xDiag', D.diag());
 
     const me = user.toLowerCase();
     const whitelist = new Set((s.whitelist || []).map((u) => handleOf(u).toLowerCase()).filter(Boolean));
@@ -524,9 +526,10 @@
     ctx.log('info', 'followStart', { src: src.src, listKey: src.listKey, max: s.maxPerSession, min: sec(s.minDelayMs), max2: sec(s.maxDelayMs) });
 
     if (!(await waitFor(listReady, 25000, ctl)) || !cells()[0]) {
-      if (ctl.running) ctx.log('error', 'followOpenErr');
+      if (ctl.running) { ctx.log('error', 'followOpenErr'); ctx.log('warn', 'xDiag', D.diag()); }
       return { status: 'error' };
     }
+    ctx.log('info', 'xDiag', D.diag());
 
     const f = {
       mine: !!src.mine,
@@ -628,9 +631,10 @@
     ctx.log('info', 'cleanStart', { modeKey: reposts ? 'cleanModeReposts' : 'cleanModeLikes', max: s.maxPerSession, min: sec(s.minDelayMs), max2: sec(s.maxDelayMs) });
 
     if (!(await waitFor(() => D.tweets()[0] || D.emptyState(), 25000, ctl))) {
-      if (ctl.running) ctx.log('error', 'cleanOpenErr');
+      if (ctl.running) { ctx.log('error', 'cleanOpenErr'); ctx.log('warn', 'xDiag', D.diag()); }
       return { status: 'error' };
     }
+    ctx.log('info', 'xDiag', D.diag());
 
     const seen = new Set();
     let used = await ctx.dailyGet('xClean');

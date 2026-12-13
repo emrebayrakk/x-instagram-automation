@@ -110,3 +110,48 @@ test('x-new.html: yeni arayüze özel durumlar', () => {
   // Snowflake kimliğinden tarih: 1866000000000000001 → Aralık 2024
   assert.equal(new Date(X.idTime('1866000000000000001')).getUTCFullYear(), 2024);
 });
+
+// Satırları <li> olmayan, takip düğmesi yalnızca metinle tanınan sayfa (ör. ileride değişen bir liste).
+function loadHtml(body) {
+  const dom = new JSDOM(`<!doctype html><html data-app-version="test"><body>${body}</body></html>`,
+    { runScripts: 'outside-only', url: 'https://x.com/emre_test/following' });
+  Object.defineProperty(dom.window.HTMLElement.prototype, 'innerText', { get() { return this.textContent; } });
+  dom.window.eval(code);
+  return { X: dom.window.XDOM, doc: dom.window.document };
+}
+
+const row = (h, label, extra = '') => `<div class="row"><a href="/${h}"><img src="https://pbs.twimg.com/profile_images/1/a.jpg"></a>
+  <div><a href="/${h}">Ad ${h}</a><span>@${h}</span>${extra}</div><button type="button">${label}</button></div>`;
+
+test('li olmayan satırlar takip düğmesinden bulunur', () => {
+  const { X } = loadHtml(`<main><div>${row('ali', 'Takip ediliyor')}${row('veli', 'Takip et')}${row('blockfan', 'Following')}</div></main>
+    <aside><div>${row('reklam', 'Takip et')}</div></aside>`);
+  const list = [...X.cells()].map((c) => X.parseCell(c));
+  assert.deepEqual(list.map((c) => c.handle), ['ali', 'veli', 'blockfan']);
+  assert.deepEqual(list.map((c) => c.canUnfollow), [true, false, true]);
+  assert.equal(list[1].canFollow, true);
+  const d = X.diag();
+  assert.equal(d.ui, 'new');
+  assert.equal(d.cells, 3);
+});
+
+test('onay penceresinde engelle ya da sessize al asla seçilmez', () => {
+  const { X, doc } = loadHtml(`<main></main><div role="dialog"><h2>@ali</h2>
+    <button>Sessize al</button><button>Engelle @ali</button><button>Takibi bırak</button></div>`);
+  assert.equal(X.confirmButton(new Set(), X.RE.unfollow).textContent, 'Takibi bırak');
+  doc.querySelector('[role=dialog] button:last-child').remove();
+  assert.equal(X.confirmButton(new Set(), X.RE.unfollow), null);
+});
+
+test('satırın tamamı bağlantı ya da data-href olduğunda da satır bulunur', () => {
+  const { X } = loadHtml(`<nav><ul><li><a href="/emre_test"><img src="https://pbs.twimg.com/profile_images/9/me.jpg">Profil</a></li></ul></nav>
+    <main><div>
+      <div role="link" data-href="/zeynoss"><div><span>zeynoss</span><span>@sinirliqueen</span></div><button>Takip et</button></div>
+      <a href="/m3hmetkara"><span>Mehmet Kara</span><span>@m3hmetkara</span><button>Takip ediliyor</button></a>
+      <div><div><span>Zehra</span><span>@xzehraland</span><span>Seni takip ediyor</span></div><button aria-label="Takip et @xzehraland">Takip et</button></div>
+    </div></main>`);
+  const list = [...X.cells()].map((c) => X.parseCell(c));
+  assert.deepEqual(list.map((c) => c.handle), ['zeynoss', 'm3hmetkara', 'xzehraland']);
+  assert.deepEqual(list.map((c) => c.canFollow), [true, false, true]);
+  assert.equal(list[2].followsYou, true);
+});
