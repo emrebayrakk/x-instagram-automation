@@ -27,7 +27,10 @@
   let lang = 'tr';
   const t = (k) => (TEXT[lang] || TEXT.en)[k];
 
-  try { if (sessionStorage.getItem(HIDE_KEY) === '1') return; } catch { /* yok say */ }
+  // × ile gizlendiyse düğme bu sekmede çizilmez; araç çubuğundaki simge yine de paneli açabilir.
+  let gone = false;
+  let dead = false;
+  try { gone = sessionStorage.getItem(HIDE_KEY) === '1'; } catch { /* yok say */ }
 
   const alive = () => { try { return !!(chrome.runtime && chrome.runtime.id); } catch { return false; } };
 
@@ -193,7 +196,7 @@
   function toggle(force) {
     const next = typeof force === 'boolean' ? force : !isOpen;
     if (next === isOpen) return;
-    if (next && !alive()) { remove(); return; }
+    if (next && !alive()) { kill(); return; }
     if (next && !frame) {
       frame = document.createElement('iframe');
       frame.src = chrome.runtime.getURL('sidepanel/index.html');
@@ -223,8 +226,24 @@
     remove();
   });
 
-  let gone = false;
-  function remove() { gone = true; root.remove(); }
+  function remove() { gone = true; toggle(false); root.remove(); }
+  function kill() { dead = true; gone = true; root.remove(); }
+  function mount() { if (!gone && !root.isConnected && document.body) document.body.appendChild(root); }
+
+  // Araç çubuğundaki eklenti simgesi: arka plan bu sekmeye "aç/kapat" der. Gizlenmiş düğme geri gelir.
+  try {
+    chrome.runtime.onMessage.addListener((msg, sender, respond) => {
+      if (!msg || msg.type !== 'launcherToggle' || dead) return false;
+      if (gone) {
+        gone = false;
+        try { sessionStorage.removeItem(HIDE_KEY); } catch { /* yok say */ }
+      }
+      mount();
+      toggle(msg.open === true ? true : undefined);
+      respond({ ok: true, open: isOpen });
+      return false;
+    });
+  } catch { /* eklenti bağlamı geçersiz */ }
 
   // ---- görev durumu ve dil
   function applyTasks(tasks) {
@@ -239,7 +258,7 @@
   }
 
   async function init() {
-    if (!alive()) return;
+    if (!alive()) { dead = true; return; }
     try {
       const d = await chrome.storage.local.get(['tasks', 'settings', POS_KEY]);
       if (d[POS_KEY] && isFinite(d[POS_KEY].bottom)) bottom = d[POS_KEY].bottom;
@@ -254,10 +273,9 @@
     place();
     label();
     // Tek sayfa uygulamaları gövdeyi yeniden çizebilir: düğme kaybolursa geri koy.
-    const mount = () => { if (!gone && !root.isConnected && document.body) document.body.appendChild(root); };
     mount();
     new MutationObserver(mount).observe(document.documentElement, { childList: true, subtree: false });
-    setInterval(() => { if (!alive()) remove(); else mount(); }, 5000);
+    setInterval(() => { if (!alive()) kill(); else mount(); }, 5000);
   }
 
   label();
