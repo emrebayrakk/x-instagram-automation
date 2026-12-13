@@ -1,4 +1,6 @@
-// X ve Instagram sayfalarının sağ altındaki yüzen düğme: tıklayınca eklenti panelini açar.
+// X ve Instagram sayfalarının sağ altındaki yüzen düğme: tıklayınca eklenti paneli sayfanın içinde,
+// düğmenin yanında baloncuk gibi açılır (panel sayfası bir iframe'de; tüm özellikleri aynen çalışır).
+// Sitenin kendi sağ alt düğmelerinin (mesajlar, Grok…) üstüne binmemek için onların üzerinde durur.
 // Bir görev bu sitede çalışırken yeşil bir halka ve nabız gösterir. Dikey olarak sürüklenebilir;
 // konumu hatırlanır. Üzerine gelince çıkan küçük × düğmeyi bu sekme için gizler.
 // Sayfanın stillerinden etkilenmemesi için kapalı bir Shadow DOM içinde çizilir.
@@ -10,16 +12,17 @@
   const host = location.hostname.replace(/^www\./, '');
   const platform = host === 'instagram.com' ? 'ig' : 'x';
   const HIDE_KEY = 'xo-launcher-hidden';
-  const POS_KEY = 'launcherPos';
+  const POS_KEY = 'launcherPos2'; // 2.9.0'daki konum sitenin düğmelerine biniyordu; yeni varsayılanla başla
+  const DEFAULT_BOTTOM = 104;    // X ve Instagram'ın sağ alttaki yüzen düğmelerinin üstü
   const TASK_PLATFORM = { xLike: 'x', xUnfollow: 'x', xFollow: 'x', xClean: 'x', igFollow: 'ig', igScan: 'ig', igUnfollow: 'ig' };
 
   const TEXT = {
-    tr: { open: 'X Otomasyon panelini aç', busy: 'Görev çalışıyor', hide: 'Bu sekmede gizle', fail: 'Panel açılamadı. Araç çubuğundaki eklenti simgesine tıkla.' },
-    en: { open: 'Open the X Otomasyon panel', busy: 'A task is running', hide: 'Hide on this tab', fail: "Couldn't open the panel. Click the extension icon in the toolbar." },
-    de: { open: 'X Otomasyon-Panel öffnen', busy: 'Eine Aufgabe läuft', hide: 'In diesem Tab ausblenden', fail: 'Panel konnte nicht geöffnet werden. Klicke auf das Erweiterungssymbol.' },
-    es: { open: 'Abrir el panel de X Otomasyon', busy: 'Hay una tarea en curso', hide: 'Ocultar en esta pestaña', fail: 'No se pudo abrir el panel. Pulsa el icono de la extensión.' },
-    fr: { open: 'Ouvrir le panneau X Otomasyon', busy: 'Une tâche est en cours', hide: 'Masquer dans cet onglet', fail: "Impossible d'ouvrir le panneau. Clique sur l'icône de l'extension." },
-    it: { open: 'Apri il pannello X Otomasyon', busy: "Un'attività è in corso", hide: 'Nascondi in questa scheda', fail: "Impossibile aprire il pannello. Fai clic sull'icona dell'estensione." }
+    tr: { open: 'X Otomasyon panelini aç', shut: 'Paneli kapat', busy: 'Görev çalışıyor', hide: 'Bu sekmede gizle' },
+    en: { open: 'Open the X Otomasyon panel', shut: 'Close the panel', busy: 'A task is running', hide: 'Hide on this tab' },
+    de: { open: 'X Otomasyon-Panel öffnen', shut: 'Panel schließen', busy: 'Eine Aufgabe läuft', hide: 'In diesem Tab ausblenden' },
+    es: { open: 'Abrir el panel de X Otomasyon', shut: 'Cerrar el panel', busy: 'Hay una tarea en curso', hide: 'Ocultar en esta pestaña' },
+    fr: { open: 'Ouvrir le panneau X Otomasyon', shut: 'Fermer le panneau', busy: 'Une tâche est en cours', hide: 'Masquer dans cet onglet' },
+    it: { open: 'Apri il pannello X Otomasyon', shut: 'Chiudi il pannello', busy: "Un'attività è in corso", hide: 'Nascondi in questa scheda' }
   };
   let lang = 'tr';
   const t = (k) => (TEXT[lang] || TEXT.en)[k];
@@ -37,13 +40,13 @@
 <style>
   :host { all: initial; }
   .wrap {
-    position: fixed; right: 20px; bottom: var(--xo-bottom, 24px);
+    position: fixed; right: 20px; bottom: var(--xo-bottom, 104px);
     display: flex; align-items: center; gap: 8px; flex-direction: row-reverse;
     font: 500 13px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased; user-select: none; touch-action: none;
   }
   .fab {
-    position: relative; width: 52px; height: 52px; border-radius: 18px; border: 0; padding: 0; cursor: pointer;
+    position: relative; width: 46px; height: 46px; border-radius: 16px; border: 0; padding: 0; cursor: pointer;
     display: grid; place-items: center; color: #fff;
     background:
       radial-gradient(120% 120% at 20% 10%, rgba(255,255,255,.28), rgba(255,255,255,0) 45%),
@@ -54,14 +57,14 @@
   .fab:hover { transform: translateY(-2px) scale(1.04); border-radius: 16px; box-shadow: 0 14px 34px -8px rgba(109,93,252,.75), 0 3px 8px rgba(0,0,0,.25), inset 0 0 0 1px rgba(255,255,255,.25); }
   .fab:active { transform: scale(.96); }
   .fab:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-  .fab svg { width: 24px; height: 24px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
+  .fab svg { width: 22px; height: 22px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
   .dot {
     position: absolute; top: -3px; right: -3px; width: 13px; height: 13px; border-radius: 50%;
     background: #22c55e; box-shadow: 0 0 0 2.5px #0b0b10; display: none;
   }
   .busy .dot { display: block; }
   .busy .fab::after {
-    content: ""; position: absolute; inset: -4px; border-radius: 21px; border: 2px solid rgba(34,197,94,.75);
+    content: ""; position: absolute; inset: -4px; border-radius: 19px; border: 2px solid rgba(34,197,94,.75);
     animation: xo-pulse 1.8s ease-out infinite;
   }
   @keyframes xo-pulse { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(1.22); } }
@@ -81,18 +84,36 @@
   .close svg { width: 10px; height: 10px; }
   .wrap:hover .close, .close:focus-visible { opacity: 1; transform: none; }
   .dragging .fab { cursor: grabbing; transform: scale(1.06); }
-  .dragging .tip { opacity: 0; }
+  .dragging .tip, .open .tip, .open .close { opacity: 0; pointer-events: none; }
+  .open .fab { border-radius: 50%; }
+  .ic-close { display: none; }
+  .open .ic-bolt { display: none; }
+  .open .ic-close { display: block; }
+
+  /* Sayfa içindeki panel: düğmenin solunda, baloncuk gibi açılır. */
+  .pop {
+    position: fixed; right: 78px; bottom: var(--xo-pop-bottom, 24px);
+    width: min(400px, calc(100vw - 96px)); height: var(--xo-pop-h, 620px);
+    border-radius: 20px; overflow: hidden; background: #0b0b10;
+    box-shadow: 0 24px 60px -12px rgba(0,0,0,.55), 0 8px 20px rgba(0,0,0,.3), inset 0 0 0 1px rgba(255,255,255,.08);
+    transform-origin: var(--xo-origin, 100% 100%);
+    opacity: 0; transform: translateX(10px) scale(.96); visibility: hidden;
+    transition: opacity .18s ease, transform .22s cubic-bezier(.2,.8,.2,1), visibility 0s linear .22s;
+  }
+  .pop.show { opacity: 1; transform: none; visibility: visible; transition: opacity .18s ease, transform .22s cubic-bezier(.2,.8,.2,1); }
+  .pop iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; color-scheme: normal; }
   @media (prefers-reduced-motion: reduce) {
-    .fab, .tip, .close { transition: none; }
+    .fab, .tip, .close, .pop, .pop.show { transition: none; }
     .busy .fab::after { animation: none; opacity: .8; }
   }
 </style>
 <div class="wrap" part="wrap">
   <div style="position:relative">
     <button class="fab" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg class="ic-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M13 2 4.5 13.5H11l-1 8.5L19.5 10H13l1-8Z" fill="currentColor" fill-opacity=".18"/>
       </svg>
+      <svg class="ic-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       <span class="dot"></span>
     </button>
     <button class="close" type="button">
@@ -100,25 +121,38 @@
     </button>
   </div>
   <span class="tip" role="tooltip"></span>
-</div>`;
+</div>
+<div class="pop" role="dialog" aria-modal="false"></div>`;
 
   const wrap = shadow.querySelector('.wrap');
   const fab = shadow.querySelector('.fab');
   const close = shadow.querySelector('.close');
   const tip = shadow.querySelector('.tip');
+  const pop = shadow.querySelector('.pop');
 
   let busy = false;
   function label() {
     tip.textContent = busy ? `${t('open')} · ${t('busy')}` : t('open');
-    fab.setAttribute('aria-label', tip.textContent);
+    fab.setAttribute('aria-label', isOpen ? t('shut') : tip.textContent);
+    fab.setAttribute('aria-expanded', String(isOpen));
+    pop.setAttribute('aria-label', 'X Otomasyon');
     close.setAttribute('aria-label', t('hide'));
     close.title = t('hide');
   }
 
   // ---- konum: dikey sürükleme, sayfa yüksekliğine göre sınırlı
-  let bottom = 24;
-  const clamp = (v) => Math.max(12, Math.min(v, window.innerHeight - 76));
-  const place = () => wrap.style.setProperty('--xo-bottom', clamp(bottom) + 'px');
+  let bottom = DEFAULT_BOTTOM;
+  const clamp = (v) => Math.max(12, Math.min(v, window.innerHeight - 70));
+  // Panel düğmenin hizasından yukarı doğru açılır; ekrana sığmazsa aşağı kayar.
+  function place() {
+    const b = clamp(bottom);
+    wrap.style.setProperty('--xo-bottom', b + 'px');
+    const h = Math.min(640, window.innerHeight - 32);
+    const pb = Math.max(16, Math.min(b, window.innerHeight - h - 16));
+    pop.style.setProperty('--xo-pop-h', h + 'px');
+    pop.style.setProperty('--xo-pop-bottom', pb + 'px');
+    pop.style.setProperty('--xo-origin', `100% ${Math.round(h - (b - pb) - 23)}px`);
+  }
   window.addEventListener('resize', place);
 
   let drag = null;
@@ -147,30 +181,41 @@
   fab.addEventListener('pointercancel', endDrag);
   fab.addEventListener('pointerup', (e) => {
     if (endDrag()) { e.preventDefault(); return; }
-    openPanel();
+    toggle();
   });
   fab.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanel(); }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
   });
 
-  // Panel, tıklamanın kullanıcı hareketi sayılması için arka planda hemen (beklemeden) açılır.
-  function openPanel() {
-    if (!alive()) { remove(); return; }
-    try {
-      chrome.runtime.sendMessage({ type: 'openPanel' }, (r) => {
-        if (chrome.runtime.lastError || !r || !r.ok) flash(t('fail'));
-      });
-    } catch { remove(); }
+  // ---- sayfa içi panel: ilk açılışta iframe kurulur, kapatınca gizlenir (durumu korunur)
+  let isOpen = false;
+  let frame = null;
+  function toggle(force) {
+    const next = typeof force === 'boolean' ? force : !isOpen;
+    if (next === isOpen) return;
+    if (next && !alive()) { remove(); return; }
+    if (next && !frame) {
+      frame = document.createElement('iframe');
+      frame.src = chrome.runtime.getURL('sidepanel/index.html');
+      frame.title = 'X Otomasyon';
+      frame.setAttribute('allow', 'clipboard-write');
+      pop.appendChild(frame);
+    }
+    isOpen = next;
+    place();
+    pop.classList.toggle('show', isOpen);
+    wrap.classList.toggle('open', isOpen);
+    label();
+    if (isOpen && frame) setTimeout(() => { try { frame.focus(); } catch { /* yok say */ } }, 60);
   }
 
-  let flashTimer = 0;
-  function flash(text) {
-    tip.textContent = text;
-    tip.style.opacity = '1';
-    tip.style.transform = 'none';
-    clearTimeout(flashTimer);
-    flashTimer = setTimeout(() => { tip.style.opacity = ''; tip.style.transform = ''; label(); }, 4000);
-  }
+  // Dışarı tıklayınca ya da Esc ile kapanır (sayfa içinde; panelin kendi içindeki tıklamalar iframe'de kalır).
+  document.addEventListener('pointerdown', (e) => {
+    if (isOpen && !e.composedPath().includes(root)) toggle(false);
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    if (isOpen && e.key === 'Escape') { toggle(false); fab.focus(); }
+  }, true);
 
   close.addEventListener('click', (e) => {
     e.stopPropagation();
