@@ -1,0 +1,123 @@
+<!doctype html>
+<!-- Yeni X web uygulamasının (Kasım 2026) yapısı. Adlar, kimlikler ve metinler uydurmadır. -->
+<html lang="en" data-app-version="test" data-theme="light">
+<body>
+<div data-rail-overflow>
+  <nav>
+    <a href="/home"><svg data-icon="icon-home"></svg><span>Home</span></a>
+    <a href="/emre_test"><svg data-icon="icon-person"></svg><span>Profile</span></a>
+  </nav>
+</div>
+<main>
+  <div role="tablist"><div role="tab" aria-selected="true">For you</div><div role="tab" aria-selected="false">Following</div></div>
+  <div id="urt:home:for-you"><ul>
+    <!-- 1: sıradan gönderi, onaylı yazar, beğenilmemiş -->
+    <li><div role="link" tabindex="0" data-href="/alice/status/1866000000000000001" data-navigation-stop>
+      <a aria-hidden="true" tabindex="-1" href="/alice/status/1866000000000000001"></a>
+      <article class="group/post">
+        <div class="x-middot-group">
+          <a href="/alice" aria-label="@alice"><div class="x-avatar"><img src="https://pbs.twimg.com/profile_images/1/a_normal.jpg" alt="@alice"></div></a>
+          <div><a href="/alice"><span>Alice</span></a><svg data-icon="icon-verified-blue" aria-label="Verified account"></svg><a href="/alice"><span>@alice</span></a></div>
+          <a data-base-ui-tooltip-trigger href="/alice/status/1866000000000000001">2h</a>
+        </div>
+        <div dir="auto" class="whitespace-pre-wrap">hello yazilim world</div>
+        <div role="group">
+          <div data-engagement-action="reply"><a href="/compose/post?in_reply_to=1866000000000000001" aria-label="Reply"></a></div>
+          <div data-engagement-action="retweet"><button type="button" data-slot="xds-menu-trigger" aria-pressed="false" aria-label="Repost"></button></div>
+          <div data-engagement-action="like"><button type="button" aria-pressed="false" aria-label="12 Likes. Like"></button></div>
+          <div data-engagement-action="bookmark"><button type="button" aria-label="Bookmark"></button></div>
+        </div>
+      </article>
+    </div></li>
+    <!-- 2: beğenilmiş, varsayılan avatarlı yazar, içinde alıntı -->
+    <li><div role="link" tabindex="0" data-href="/bob/status/1866000000000000002" data-navigation-stop>
+      <article class="group/post">
+        <div class="x-middot-group">
+          <a href="/bob"><div class="x-avatar"><img src="https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png" alt="@bob"></div></a>
+          <div><a href="/bob"><span>Bob</span></a><a href="/bob"><span>@bob</span></a></div>
+          <a data-base-ui-tooltip-trigger href="/bob/status/1866000000000000002">5h</a>
+        </div>
+        <div dir="auto" class="whitespace-pre-wrap">liked post</div>
+        <div role="link" tabindex="0" data-href="/quoted/status/1866000000000000099" data-navigation-stop data-slot="embedded-tweet-frame">
+          <article><div class="x-middot-group"><a href="/quoted">Q</a><a href="/quoted">@quoted</a><svg data-icon="icon-verified-gold"></svg><a data-base-ui-tooltip-trigger href="/quoted/status/1866000000000000099">1d</a></div>
+          <div dir="auto" class="whitespace-pre-wrap">quoted text</div></article>
+        </div>
+        <div role="group">
+          <div data-engagement-action="retweet"><button type="button" data-slot="xds-menu-trigger" aria-pressed="true" aria-label="Reposted"></button></div>
+          <div data-engagement-action="unlike"><button type="button" aria-pressed="true" aria-label="13 Likes. Liked"></button></div>
+        </div>
+      </article>
+    </div></li>
+    <!-- 3: yeniden gönderi bağlam satırı -->
+    <li><div role="link" tabindex="0" data-href="/carol/status/1866000000000000003" data-navigation-stop>
+      <article class="group/post">
+        <div><svg data-icon="icon-repost"></svg><a href="/dave"><span>Dave reposted</span></a></div>
+        <div class="x-middot-group">
+          <a href="/carol"><div class="x-avatar"><img src="https://pbs.twimg.com/profile_images/3/c_normal.jpg" alt="@carol"></div></a>
+          <div><a href="/carol"><span>Carol</span></a><a href="/carol"><span>@carol</span></a></div>
+          <a data-base-ui-tooltip-trigger href="/carol/status/1866000000000000003">1h</a>
+        </div>
+        <div dir="auto" class="whitespace-pre-wrap">reposted thing</div>
+        <div role="group"><div data-engagement-action="like"><button type="button" aria-pressed="false"></button></div></div>
+      </article>
+    </div></li>
+    <!-- 4: reklam (zaman bağlantısı yok) -->
+    <li><div data-navigation-stop>
+      <article class="group/post">
+        <div class="x-middot-group">
+          <a href="/brand"><div class="x-avatar"><img src="https://pbs.twimg.com/profile_images/4/b_normal.jpg" alt="@brand"></div></a>
+          <div><a href="/brand"><span>Brand</span></a><a href="/brand"><span>@brand</span></a></div>
+          <a href="/brand"><span>Ad</span></a>
+        </div>
+        <div dir="auto" class="whitespace-pre-wrap">buy now</div>
+        <div role="group"><div data-engagement-action="like"><button type="button" aria-pressed="false"></button></div></div>
+      </article>
+    </div></li>
+    <!-- 5: yanıt -->
+    <li><div role="link" tabindex="0" data-href="/erin/status/1866000000000000005" data-navigation-stop>
+      <article class="group/post">
+        <div class="x-middot-group">
+          <a href="/erin"><div class="x-avatar"><img src="https://pbs.twimg.com/profile_images/5/e_normal.jpg" alt="@erin"></div></a>
+          <div><a href="/erin"><span>Erin</span></a><a href="/erin"><span>@erin</span></a></div>
+          <a data-base-ui-tooltip-trigger href="/erin/status/1866000000000000005">3h</a>
+        </div>
+        <div>Replying to <a href="/alice">@alice</a></div>
+        <div dir="auto" class="whitespace-pre-wrap">agreed <a href="/frank">@frank</a></div>
+        <div role="group"><div data-engagement-action="like"><button type="button" aria-pressed="false"></button></div></div>
+      </article>
+    </div></li>
+  </ul></div>
+
+  <div id="urt:following:emre_test"><ul>
+    <li><div role="link" data-href="/alice" class="row">
+      <a href="/alice"><div class="x-avatar"><img src="https://pbs.twimg.com/profile_images/1/a_normal.jpg" alt="@alice"></div></a>
+      <div><a href="/alice"><span>Alice</span></a><svg data-icon="icon-verified-blue"></svg><a href="/alice"><span>@alice</span></a></div>
+      <span class="inline-grid"><button type="button" data-slot="xds-button" aria-label="Follow @alice">Follow</button></span>
+      <div>Writes about software</div>
+    </div></li>
+    <li><div role="link" data-href="/bob" class="row">
+      <a href="/bob"><div class="x-avatar"><img src="https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png" alt="@bob"></div></a>
+      <div><a href="/bob"><span>Bob</span></a><a href="/bob"><span>@bob</span></a><span>Follows you</span></div>
+      <span class="inline-grid"><button type="button" data-slot="xds-button" aria-haspopup="dialog" aria-label="Following @bob">Following</button></span>
+    </div></li>
+    <li><div role="link" data-href="/carol" class="row">
+      <a href="/carol"><div class="x-avatar"><img src="https://pbs.twimg.com/profile_images/3/c_normal.jpg" alt="@carol"></div></a>
+      <div><a href="/carol"><span>Carol</span></a><svg data-icon="icon-lock"></svg><a href="/carol"><span>@carol</span></a></div>
+      <span class="inline-grid"><button type="button" data-slot="xds-button" aria-haspopup="dialog" aria-label="Pending @carol">Pending</button></span>
+    </div></li>
+  </ul></div>
+</main>
+<aside><ul><li><a href="/sidebar"><img alt="@sidebar" src="https://pbs.twimg.com/profile_images/9/s.jpg"></a><span class="inline-grid"><button data-slot="xds-button" aria-label="Follow @sidebar">Follow</button></span></li></ul></aside>
+
+<div role="dialog" data-slot="xds-modal-surface" id="unfollow-dialog">
+  <h2>Unfollow @bob?</h2>
+  <p>Their posts will no longer show up in your home timeline.</p>
+  <button type="button">Unfollow</button>
+  <button type="button">Cancel</button>
+</div>
+<div role="menu" id="repost-menu">
+  <div role="menuitem">Undo repost</div>
+  <div role="menuitem">Quote</div>
+</div>
+</body>
+</html>

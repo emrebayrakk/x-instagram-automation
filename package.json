@@ -9,7 +9,9 @@
     "desktop": "electron .",
     "dist": "electron-builder --win",
     "setup": "playwright install chromium",
-    "ext:names": "node extension/scripts/build-names.cjs"
+    "ext:names": "node extension/scripts/build-names.cjs",
+    "test": "node --test test/*.test.mjs",
+    "lint": "node scripts/check.mjs"
   },
   "dependencies": {
     "express": "^4.19.2",
@@ -19,7 +21,8 @@
   },
   "devDependencies": {
     "electron": "^43.1.0",
-    "electron-builder": "^26.15.3"
+    "electron-builder": "^26.15.3",
+    "jsdom": "^25.0.1"
   },
   "build": {
     "appId": "com.emrebayrak.xotomasyon",
@@ -33,7 +36,9 @@
       "!docs/**",
       "!extension/**",
       "!release/**",
-      "!_shot.mjs"
+      "!_shot.mjs",
+      "!test/**",
+      "!scripts/**"
     ],
     "win": {
       "target": [{ "target": "nsis", "arch": ["x64"] }]

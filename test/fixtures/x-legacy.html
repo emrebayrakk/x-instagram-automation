@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- Eski X arayüzünün (data-testid) yapısı. Adlar, kimlikler ve metinler uydurmadır. -->
+<html lang="en">
+<body>
+<header role="banner">
+  <a data-testid="AppTabBar_Home_Link" href="/home">Home</a>
+  <a data-testid="AppTabBar_Profile_Link" href="/emre_test">Profile</a>
+</header>
+<main>
+<div data-testid="primaryColumn">
+  <div role="tablist"><div role="tab" aria-selected="true">For you</div><div role="tab" aria-selected="false">Following</div></div>
+  <article data-testid="tweet">
+    <div data-testid="Tweet-User-Avatar"><img src="https://pbs.twimg.com/profile_images/1/a_normal.jpg"></div>
+    <div data-testid="User-Name"><a href="/alice">Alice</a><svg data-testid="icon-verified"></svg><a href="/alice">@alice</a>
+      <a href="/alice/status/1866000000000000001"><time datetime="2026-12-13T10:00:00.000Z">2h</time></a></div>
+    <div data-testid="tweetText" lang="tr">merhaba yazilim</div>
+    <div role="group"><button data-testid="reply"></button><button data-testid="retweet"></button><button data-testid="like"></button></div>
+  </article>
+  <article data-testid="tweet">
+    <div data-testid="socialContext">Dave reposted</div>
+    <div data-testid="Tweet-User-Avatar"><img src="https://abs.twimg.com/sticky/default_profile_images/default_profile_normal.png"></div>
+    <div data-testid="User-Name"><a href="/bob">Bob</a><a href="/bob">@bob</a>
+      <a href="/bob/status/1866000000000000002"><time datetime="2026-12-12T10:00:00.000Z">1d</time></a></div>
+    <div data-testid="tweetText" lang="en">liked</div>
+    <div role="group"><button data-testid="unretweet"></button><button data-testid="unlike"></button></div>
+  </article>
+  <div data-testid="UserCell"><a href="/alice"><div data-testid="UserAvatar-Container-alice"><img src="https://pbs.twimg.com/profile_images/1/a.jpg"></div></a>
+    <a href="/alice">Alice</a><svg data-testid="icon-verified"></svg><a href="/alice">@alice</a><button data-testid="111-follow">Follow</button><div>bio text</div></div>
+  <div data-testid="UserCell"><a href="/bob">Bob</a><a href="/bob">@bob</a><div data-testid="userFollowIndicator">Follows you</div>
+    <svg data-testid="icon-lock"></svg><button data-testid="222-unfollow">Following</button></div>
+  <div data-testid="UserCell"><a href="/carol">Carol</a><a href="/carol">@carol</a><button data-testid="333-cancel">Pending</button></div>
+</div>
+</main>
+<div data-testid="sidebarColumn"><div data-testid="UserCell"><a href="/sidebar">S</a><button data-testid="999-follow">Follow</button></div></div>
+<div role="dialog"><button data-testid="confirmationSheetConfirm">Unfollow</button><button data-testid="confirmationSheetCancel">Cancel</button></div>
+<div role="menu"><div role="menuitem" data-testid="unretweetConfirm">Undo repost</div></div>
+</body>
+</html>
