@@ -601,6 +601,15 @@ const HANDLERS = {
 };
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  // Sayfadaki yüzen düğme: sidePanel.open kullanıcı hareketi ister, bu yüzden hiç beklemeden çağrılır.
+  if (msg && msg.type === 'openPanel') {
+    const tab = sender && sender.tab;
+    if (!tab) { sendResponse({ ok: false }); return false; }
+    chrome.sidePanel.open({ tabId: tab.id })
+      .catch(() => chrome.sidePanel.open({ windowId: tab.windowId }))
+      .then(() => sendResponse({ ok: true }), (e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
   const fn = msg && HANDLERS[msg.type];
   if (!fn) return false;
   Promise.resolve()
