@@ -14,7 +14,42 @@ const PATCHABLE = ['counts', 'nextAt', 'waitFrom', 'waitReason', 'progress', 'po
 // Görev başlatılırken verilebilecek ek alanlar.
 const PAYLOAD = ['queue', 'viewerId', 'fresh', 'overrides', 'queueStep', 'auto'];
 
-chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+// Araç çubuğundaki simge yan paneli kendisi açmasın: tıklamayı aşağıdaki onClicked yönetir.
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => {});
+
+// ---- Araç çubuğu simgesi ----
+// X ya da Instagram sekmesinde: sayfanın içindeki baloncuk paneli açılır/kapanır.
+// Sekmede betik yoksa (eklenti yeniden yüklendikten sonra yenilenmemiş sekme) sekme yenilenir ve
+// yüklenince panel açılır. Başka bir sitedeyken: Chrome'un yan paneli açılır (oradan görev başlatılabilir).
+const isPlatformUrl = (url) => /^https:\/\/(x\.com|twitter\.com|www\.instagram\.com)\//.test(url || '');
+const openAfterLoad = new Set();
+
+chrome.action.onClicked.addListener((tab) => {
+  if (!tab) return;
+  if (!isPlatformUrl(tab.url)) {
+    // sidePanel.open kullanıcı hareketi ister: beklemeden çağrılır.
+    chrome.sidePanel.open({ tabId: tab.id }).catch(() => chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {}));
+    return;
+  }
+  chrome.tabs.sendMessage(tab.id, { type: 'launcherToggle' })
+    .then((r) => { if (!r || !r.ok) throw new Error('no launcher'); })
+    .catch(() => {
+      openAfterLoad.add(tab.id);
+      chrome.tabs.reload(tab.id).catch(() => openAfterLoad.delete(tab.id));
+    });
+});
+
+chrome.tabs.onUpdated.addListener((tabId, info) => {
+  if (info.status !== 'complete' || !openAfterLoad.has(tabId)) return;
+  openAfterLoad.delete(tabId);
+  // İçerik betikleri document_idle'da yüklenir; birkaç kez dene.
+  let tries = 0;
+  const attempt = () => {
+    chrome.tabs.sendMessage(tabId, { type: 'launcherToggle', open: true })
+      .catch(() => { if (++tries < 8) setTimeout(attempt, 500); });
+  };
+  setTimeout(attempt, 300);
+});
 
 // ---- Sıralı depolama yazımı: aynı anahtara iki yerden yazılırken veri kaybolmasın ----
 let chain = Promise.resolve();
@@ -646,7 +681,7 @@ chrome.storage.onChanged.addListener((ch, area) => {
 
 // Kurulum, güncelleme ya da tarayıcı açılışı: yarım kalan görevler ve sıra artık sahipsizdir.
 async function init(reason) {
-  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => {});
   chrome.alarms.clear(QUEUE_ALARM).catch(() => {});
   const open = new Set((await chrome.tabs.query({}).catch(() => [])).map((t) => t.id));
   await mutate(['settings', 'tasks', 'accounts', 'queueRun'], ({ settings, tasks = {}, accounts = {}, queueRun }) => {
