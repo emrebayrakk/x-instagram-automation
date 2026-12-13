@@ -4,57 +4,32 @@
 // content/x-hook.js'in X'in kendi API yanıtlarından okuduğu profil verisini kullanır.
 (function () {
   'use strict';
-  if (!globalThis.XO || globalThis.XO_X_LOADED) return;
+  if (!globalThis.XO || !globalThis.XDOM || globalThis.XO_X_LOADED) return;
   globalThis.XO_X_LOADED = true;
   const { register, boot, pause, waitFor, randInt, send } = XO;
+  // Sayfa yapısıyla ilgili her şey content/x-dom.js'te: eski (data-testid) ve yeni X arayüzü.
+  const D = XDOM;
+  const { handleOf, detectUsername, looksSignedIn, tweetInfo, parseCell, cells, listReady } = D;
 
-  const SEL = {
-    primary: '[data-testid="primaryColumn"]',
-    tweet: 'article[data-testid="tweet"]',
-    tweetText: '[data-testid="tweetText"]',
-    tweetAvatar: '[data-testid="Tweet-User-Avatar"] img',
-    like: 'button[data-testid="like"]',
-    unlike: 'button[data-testid="unlike"]',
-    retweet: 'button[data-testid="retweet"]',
-    unretweet: 'button[data-testid="unretweet"]',
-    unretweetConfirm: '[data-testid="unretweetConfirm"]',
-    social: '[data-testid="socialContext"]',
-    cell: '[data-testid="UserCell"]',
-    follow: 'button[data-testid$="-follow"]',
-    unfollow: 'button[data-testid$="-unfollow"]',
-    pending: 'button[data-testid$="-cancel"]',
-    confirm: '[data-testid="confirmationSheetConfirm"]',
-    followsYou: '[data-testid="userFollowIndicator"]',
-    verified: '[data-testid="icon-verified"]',
-    lock: '[data-testid="icon-lock"]',
-    emptyState: '[data-testid="emptyState"]',
-    profileLink: 'a[data-testid="AppTabBar_Profile_Link"]'
-  };
   const HOOK_TAG = 'xo-hook-v1';
   const DAY = 86400000;
-  // Dile bağlı yedek kontroller (asıl kontroller data-testid ile yapılır).
-  const RE_REPLY = /(replying to|yanıt olarak|antwort an|en respuesta a|en réponse à|in risposta a)/i;
-  const RE_FOLLOWS_YOU = /(follows you|seni takip ediyor|folgt dir|te sigue|vous suit|ti segue)/i;
-  const AD_LABELS = new Set(['ad', 'promoted', 'reklam', 'sponsorlu', 'anzeige', 'gesponsert', 'anuncio',
-    'promocionado', 'publicité', 'sponsorisé', 'annuncio', 'sponsorizzato']);
-
-  const handleOf = (s) => String(s || '').trim().replace(/^@/, '')
-    .replace(/^https?:\/\/(www\.)?(x|twitter)\.com\//i, '').split(/[/?#\s]/)[0];
   const onPath = (p) => location.pathname.replace(/\/+$/, '').toLowerCase() === p.toLowerCase();
   const sec = (ms) => Math.round((Number(ms) || 0) / 100) / 10;
   const lc = (x) => String(x).toLowerCase().trim();
   const words = (list) => (list || []).map(lc).filter(Boolean);
-  const isDefaultAvatar = (img) => (img ? /default_profile/.test(img.getAttribute('src') || '') : null);
-  // Sağ sütundaki "Kimi takip etmeli" önerilerini dışarıda bırak.
-  const cells = () => [...document.querySelectorAll(SEL.cell)].filter((c) => c.closest(SEL.primary));
-  const listReady = () => cells()[0] || document.querySelector(`${SEL.primary} ${SEL.emptyState}`);
 
   // ------------------------------------------------------------------ profil verisi
 
   // x-hook.js, X'in yanıtlarındaki kullanıcıları buraya iletir. Sayfadan gelen veri yalnızca filtrelemede kullanılır.
   const profiles = new Map();
+  const tweetLangs = new Map(); // gönderi kimliği -> dil (yeni arayüzde sayfada yazmıyor)
   window.addEventListener('message', (e) => {
-    if (e.source !== window || !e.data || e.data.source !== HOOK_TAG || !Array.isArray(e.data.users)) return;
+    if (e.source !== window || !e.data || e.data.source !== HOOK_TAG) return;
+    for (const t of Array.isArray(e.data.tweets) ? e.data.tweets : []) {
+      if (t && typeof t.id === 'string' && typeof t.lang === 'string') tweetLangs.set(t.id, t.lang);
+    }
+    while (tweetLangs.size > 8000) tweetLangs.delete(tweetLangs.keys().next().value);
+    if (!Array.isArray(e.data.users)) return;
     for (const u of e.data.users) {
       if (!u || typeof u.h !== 'string') continue;
       profiles.delete(u.h);
@@ -100,21 +75,6 @@
 
   // ------------------------------------------------------------------ ortak
 
-  // Önce profil bağlantısı, yoksa (dar pencere vb.) hesap değiştirici düğmesindeki @kullanıcı.
-  function detectUsername() {
-    const a = document.querySelector(SEL.profileLink);
-    if (a) return handleOf((a.getAttribute('href') || '').slice(1));
-    const sw = document.querySelector('[data-testid="SideNav_AccountSwitcher_Button"]');
-    for (const s of sw ? sw.querySelectorAll('span') : []) {
-      const t = (s.textContent || '').trim();
-      if (t.startsWith('@')) return handleOf(t);
-    }
-    return '';
-  }
-
-  const looksSignedIn = () => !!document.querySelector(
-    '[data-testid="AppTabBar_Home_Link"], [data-testid="SideNav_NewTweet_Button"], [data-testid="SideNav_AccountSwitcher_Button"]');
-
   async function resolveMe(ctx) {
     const me = handleOf(ctx.settings.x.username) || detectUsername() || handleOf(ctx.account.username);
     return me || handleOf(await waitFor(detectUsername, 10000, ctx.ctl));
@@ -138,24 +98,25 @@
 
   // "Bir şeyler ters gitti" kutusundaki yeniden dene düğmesi.
   function clickRetry() {
-    for (const b of document.querySelectorAll(`${SEL.primary} button, ${SEL.primary} [role="button"]`)) {
+    const col = D.primary();
+    for (const b of col ? col.querySelectorAll('button, [role="button"]') : []) {
       if (RE_RETRY.test((b.textContent || '').trim())) { b.click(); return true; }
     }
     return false;
   }
 
-  const lastOf = (sel) => {
-    const all = document.querySelectorAll(sel);
+  const lastOf = (list) => {
+    const all = list();
     return all.length ? all[all.length - 1] : null;
   };
 
   // Aşağı kaydır ve X'in yeni öğe göstermesini bekle. Liste sonundaysak biraz yukarı çıkıp tekrar
   // en alta iner (X'in yükleyicisini yeniden tetikler); hata kutusu çıktıysa yeniden dener.
   // Sekme görünürken de gizliyken de çalışır (gizliyken pause() her adımda sayfayı dürter).
-  async function loadMore(ctl, sel) {
+  async function loadMore(ctl, list) {
     const el = document.scrollingElement || document.documentElement;
-    const before = { h: el.scrollHeight, last: lastOf(sel) };
-    const changed = () => el.scrollHeight !== before.h || lastOf(sel) !== before.last;
+    const before = { h: el.scrollHeight, last: lastOf(list) };
+    const changed = () => el.scrollHeight !== before.h || lastOf(list) !== before.last;
     const y = window.scrollY;
     window.scrollBy(0, randInt(700, 1100));
     if (window.scrollY - y < 80) {
@@ -171,57 +132,6 @@
 
   const searchQuery = () => new URLSearchParams(location.search).get('q') || '';
   const searchUrl = (q, f) => `https://x.com/search?q=${encodeURIComponent(q)}&src=typed_query&f=${f}`;
-
-  // ------------------------------------------------------------------ gönderiler
-
-  // Gönderi metninden önceki kısım (ad, tarih, "yanıt olarak" satırı); gövdedeki kelimeler yanıltmasın.
-  function headText(art) {
-    const full = art.innerText || '';
-    const body = art.querySelector(SEL.tweetText);
-    const start = body ? (body.innerText || '').trim().slice(0, 40) : '';
-    const at = start ? full.indexOf(start) : -1;
-    return (at >= 0 ? full.slice(0, at) : full).slice(0, 220);
-  }
-
-  function isReply(art) {
-    for (const a of art.querySelectorAll('a[href^="/"]')) {
-      if (!(a.textContent || '').trim().startsWith('@')) continue;
-      if (a.closest('[data-testid="User-Name"], [data-testid="tweetText"]')) continue;
-      return true; // "@kişi adlı kullanıcıya yanıt olarak" satırı
-    }
-    return RE_REPLY.test(headText(art));
-  }
-
-  function isPromoted(art) {
-    if (!art.querySelector('time')) return true; // reklamlarda tarih yerine "Reklam" etiketi olur
-    for (const sp of art.querySelectorAll('span')) {
-      if (sp.children.length || sp.closest(SEL.tweetText)) continue;
-      const t = lc(sp.textContent || '');
-      if (t.length <= 14 && AD_LABELS.has(t)) return true;
-    }
-    return false;
-  }
-
-  function tweetInfo(art) {
-    const links = [...art.querySelectorAll('a[href*="/status/"]')];
-    const main = links.find((a) => a.querySelector('time')) || links[0];
-    const m = (main ? main.getAttribute('href') || '' : '').match(/^\/([^/]+)\/status\/(\d+)/);
-    const time = main ? main.querySelector('time') : null;
-    const body = art.querySelector(SEL.tweetText);
-    return {
-      id: m ? m[2] : '',
-      author: m ? m[1] : '',
-      at: time ? Date.parse(time.getAttribute('datetime') || '') : NaN,
-      text: body ? body.innerText || '' : '',
-      lang: body ? body.getAttribute('lang') || '' : '',
-      social: !!art.querySelector(SEL.social), // yeniden gönderi, sabitlenmiş ya da "X beğendi" gibi akış önerisi
-      reply: isReply(art),
-      promoted: isPromoted(art),
-      likeable: !!art.querySelector(SEL.like),
-      noPhoto: isDefaultAvatar(art.querySelector(SEL.tweetAvatar)),
-      verified: !!art.querySelector(`[data-testid="User-Name"] ${SEL.verified}`)
-    };
-  }
 
   // ------------------------------------------------------------------ beğeni
 
@@ -246,7 +156,7 @@
   }
 
   async function selectFeed(ctx, feed) {
-    const tabs = [...document.querySelectorAll(`${SEL.primary} [role="tablist"] [role="tab"]`)];
+    const tabs = D.feedTabs();
     if (tabs.length >= 2) {
       const want = feed === 'following' ? tabs[1] : tabs[0];
       if (want.getAttribute('aria-selected') !== 'true') {
@@ -267,7 +177,7 @@
     const text = info.text.toLowerCase();
     if (kwIn.length && !kwIn.some((k) => text.includes(k))) return 'noKeyword';
     if (kwOut.some((k) => text.includes(k))) return 'badKeyword';
-    if (s.lang && info.lang !== s.lang) return 'lang';
+    if (s.lang && (info.lang || tweetLangs.get(info.id) || '') !== s.lang) return 'lang';
     const p = profileOf(info.author);
     if (s.skipNoPhoto && (p ? p.noPhoto : info.noPhoto) === true) return 'noPhoto';
     if (s.skipVerifiedAuthors && (info.verified || (p && p.verified))) return 'verified';
@@ -284,13 +194,13 @@
     ctx.update({ navTries: 0 });
     ctx.log('info', 'likeStart', { max: s.maxPerSession, min: sec(s.minDelayMs), max2: sec(s.maxDelayMs) });
 
-    if (!(await waitFor(() => document.querySelector(SEL.tweet) || document.querySelector(SEL.emptyState), 25000, ctl))) {
+    if (!(await waitFor(() => D.tweets()[0] || D.emptyState(), 25000, ctl))) {
       if (ctl.running) ctx.log('error', 'timelineErr');
       return { status: 'error' };
     }
     if (tgt.home) await selectFeed(ctx, s.feed);
     else ctx.log('info', tgt.log[0], tgt.log[1]);
-    await waitFor(() => document.querySelector(SEL.tweet), 15000, ctl);
+    await waitFor(() => D.tweets()[0], 15000, ctl);
 
     const kwIn = words(s.keywordsInclude);
     const kwOut = words(s.keywordsExclude);
@@ -306,7 +216,7 @@
 
       let target = null;
       let fresh = false;
-      for (const art of document.querySelectorAll(SEL.tweet)) {
+      for (const art of D.tweets()) {
         const info = tweetInfo(art);
         if (!info.id || seen.has(info.id)) continue;
         seen.add(info.id);
@@ -323,19 +233,19 @@
       if (!target) {
         idle = fresh ? 0 : idle + 1;
         if (idle >= 5) { ctx.log('warn', 'likeEnd'); break; }
-        await loadMore(ctl, SEL.tweet);
+        await loadMore(ctl, D.tweets);
         continue;
       }
 
       idle = 0;
       const { art, info } = target;
-      const btn = art.querySelector(SEL.like);
-      if (!btn) { ctx.skip('liked'); continue; }
-      await humanScrollTo(btn);
+      const like = D.action(art, 'like');
+      if (!like || like.on) { ctx.skip('liked'); continue; }
+      await humanScrollTo(like.btn);
       if (!ctl.running) break;
-      btn.click();
+      like.btn.click();
 
-      if (await waitFor(() => art.querySelector(SEL.unlike), 2500, ctl)) {
+      if (await waitFor(() => { const a = D.action(art, 'like'); return a && a.on; }, 2500, ctl)) {
         fails = 0;
         used = await ctx.dailyAdd('xLike');
         await ctx.bump('done', 1, 'ok');
@@ -355,41 +265,6 @@
   });
 
   // ------------------------------------------------------------------ kullanıcı hücreleri
-
-  // Bio = hücrenin, ad/@kullanıcı bağlantıları, düğmeler ve rozetler çıkarıldıktan sonraki metni.
-  function extractBio(cell, handle) {
-    const clone = cell.cloneNode(true);
-    clone.querySelectorAll(`button, ${SEL.followsYou}, svg, img`).forEach((n) => n.remove());
-    const own = '/' + handle.toLowerCase();
-    clone.querySelectorAll('a[href]').forEach((a) => {
-      if ((a.getAttribute('href') || '').toLowerCase() === own) a.remove();
-    });
-    return (clone.textContent || '').replace(/\s+/g, ' ').trim();
-  }
-
-  function parseCell(cell) {
-    let handle = '';
-    for (const a of cell.querySelectorAll('a[href^="/"]')) {
-      const h = a.getAttribute('href') || '';
-      if (/^\/[A-Za-z0-9_]{1,15}$/.test(h)) { handle = h.slice(1); break; }
-    }
-    const text = cell.innerText || '';
-    const first = text.split('\n').map((x) => x.trim()).filter(Boolean)[0] || '';
-    const name = handle ? first.replace('@' + handle, '').trim() : first;
-    const avatar = cell.querySelector('[data-testid^="UserAvatar-Container"] img') ||
-      cell.querySelector('img[src*="profile_images"], img[src*="default_profile"]');
-    return {
-      handle,
-      name,
-      bio: handle ? extractBio(cell, handle) : '',
-      followsYou: !!cell.querySelector(SEL.followsYou) || RE_FOLLOWS_YOU.test(text),
-      verified: !!cell.querySelector(SEL.verified),
-      protected: !!cell.querySelector(SEL.lock),
-      noPhoto: isDefaultAvatar(avatar),
-      canFollow: !!cell.querySelector(SEL.follow),
-      canUnfollow: !!cell.querySelector(SEL.unfollow)
-    };
-  }
 
   // Liste sayfasında bir sonraki işlenecek hücreyi bul. pick() false dönerse hücre atlanır.
   async function nextCell(processed, pick) {
@@ -423,15 +298,21 @@
   // ------------------------------------------------------------------ takipten çıkma
 
   async function unfollowCell(cell, ctl) {
-    const btn = cell.querySelector(SEL.unfollow);
-    if (!btn) return 'gone';
+    const fc = D.followControl(cell);
+    if (!fc || fc.state !== 'following') return 'gone';
+    const btn = fc.btn;
     await humanScrollTo(btn);
     if (!ctl.running || !btn.isConnected) return 'gone';
+    const before = D.snapshotDialogs();
     btn.click();
-    const sheet = await waitFor(() => document.querySelector(SEL.confirm), 6000, ctl);
+    const sheet = await waitFor(() => D.confirmButton(before), 6000, ctl);
     if (!sheet) return 'noconfirm';
     sheet.click();
-    const done = await waitFor(() => !cell.isConnected || cell.querySelector(SEL.follow), 4000, ctl);
+    const done = await waitFor(() => {
+      if (!cell.isConnected) return true;
+      const now = D.followControl(cell);
+      return now && now.state === 'none';
+    }, 4000, ctl);
     return done ? 'ok' : 'fail';
   }
 
@@ -491,7 +372,7 @@
       if (!cell) {
         idle = fresh ? 0 : idle + 1;
         if (idle >= 5) { ctx.log('warn', 'listEnd'); break; }
-        await loadMore(ctl, SEL.cell);
+        await loadMore(ctl, D.cells);
         continue;
       }
 
@@ -609,19 +490,25 @@
   }
 
   async function followCell(cell, ctl) {
-    const btn = cell.querySelector(SEL.follow);
-    if (!btn) return 'gone';
+    const fc = D.followControl(cell);
+    if (!fc || fc.state !== 'none') return 'gone';
+    const btn = fc.btn;
     await humanScrollTo(btn);
     if (!ctl.running || !btn.isConnected) return 'gone';
+    const before = D.snapshotDialogs();
     btn.click();
     // Bazı hesaplarda onay penceresi çıkar.
-    const sheet = await waitFor(() => document.querySelector(SEL.confirm), 1500, ctl);
+    const sheet = await waitFor(() => D.confirmButton(before), 1500, ctl);
     if (sheet) sheet.click();
-    const flipped = await waitFor(() => !cell.isConnected || cell.querySelector(`${SEL.unfollow}, ${SEL.pending}`), 3000, ctl);
+    const followed = () => {
+      const now = D.followControl(cell);
+      return !!now && now.state !== 'none';
+    };
+    const flipped = await waitFor(() => !cell.isConnected || followed(), 3000, ctl);
     if (!flipped) return 'fail';
     // X sınırdayken düğmeyi kısa süre sonra geri çevirebilir.
     await pause(1200);
-    if (cell.isConnected && !cell.querySelector(`${SEL.unfollow}, ${SEL.pending}`)) return 'fail';
+    if (cell.isConnected && !followed()) return 'fail';
     return 'ok';
   }
 
@@ -669,7 +556,7 @@
       if (!cell) {
         idle = fresh ? 0 : idle + 1;
         if (idle >= 5) { ctx.log('warn', 'listEnd'); break; }
-        await loadMore(ctl, SEL.cell);
+        await loadMore(ctl, D.cells);
         continue;
       }
 
@@ -703,17 +590,27 @@
 
   // Beğenileri ya da yeniden gönderileri geri alır (kendi profilinde). Silme yapmaz.
   async function undoOne(art, reposts, ctl) {
-    const btn = art.querySelector(reposts ? SEL.unretweet : SEL.unlike);
-    if (!btn) return 'gone';
+    const act = reposts ? 'retweet' : 'like';
+    const cur = D.action(art, act);
+    if (!cur || !cur.on) return 'gone';
+    const btn = cur.btn;
     await humanScrollTo(btn);
     if (!ctl.running || !btn.isConnected) return 'gone';
+    const before = D.snapshotDialogs();
     btn.click();
     if (reposts) {
-      const item = await waitFor(() => document.querySelector(SEL.unretweetConfirm), 3000, ctl);
+      const item = await waitFor(() => D.undoRepostItem(), 3000, ctl);
       if (!item) return 'fail';
       item.click();
+      // Yeni arayüz geri almayı bazen ayrıca onaylatır.
+      const sheet = await waitFor(() => D.confirmButton(before), 1200, ctl);
+      if (sheet) sheet.click();
     }
-    const done = await waitFor(() => !art.isConnected || art.querySelector(reposts ? SEL.retweet : SEL.like), 3000, ctl);
+    const done = await waitFor(() => {
+      if (!art.isConnected) return true;
+      const now = D.action(art, act);
+      return now && !now.on;
+    }, 3000, ctl);
     return done ? 'ok' : 'fail';
   }
 
@@ -730,12 +627,11 @@
     ctx.update({ navTries: 0 });
     ctx.log('info', 'cleanStart', { modeKey: reposts ? 'cleanModeReposts' : 'cleanModeLikes', max: s.maxPerSession, min: sec(s.minDelayMs), max2: sec(s.maxDelayMs) });
 
-    if (!(await waitFor(() => document.querySelector(SEL.tweet) || document.querySelector(SEL.emptyState), 25000, ctl))) {
+    if (!(await waitFor(() => D.tweets()[0] || D.emptyState(), 25000, ctl))) {
       if (ctl.running) ctx.log('error', 'cleanOpenErr');
       return { status: 'error' };
     }
 
-    const btnSel = reposts ? SEL.unretweet : SEL.unlike;
     const seen = new Set();
     let used = await ctx.dailyGet('xClean');
     let idle = 0;
@@ -747,12 +643,12 @@
 
       let target = null;
       let fresh = false;
-      for (const art of document.querySelectorAll(SEL.tweet)) {
+      for (const art of D.tweets()) {
         const info = tweetInfo(art);
         if (!info.id || seen.has(info.id)) continue;
         seen.add(info.id);
         fresh = true;
-        if (!art.querySelector(btnSel)) { ctx.skip(reposts ? 'notRepost' : 'notLiked'); continue; }
+        if (!(D.action(art, reposts ? 'retweet' : 'like') || {}).on) { ctx.skip(reposts ? 'notRepost' : 'notLiked'); continue; }
         if (s.olderThanDays > 0 && isFinite(info.at) && Date.now() - info.at < s.olderThanDays * DAY) { ctx.skip('tooNew'); continue; }
         target = { art, info };
         break;
@@ -761,7 +657,7 @@
       if (!target) {
         idle = fresh ? 0 : idle + 1;
         if (idle >= 5) { ctx.log('warn', 'listEnd'); break; }
-        await loadMore(ctl, SEL.tweet);
+        await loadMore(ctl, D.tweets);
         continue;
       }
 

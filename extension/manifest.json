@@ -3,7 +3,7 @@
   "name": "__MSG_extName__",
   "short_name": "X Otomasyon",
   "description": "__MSG_extDesc__",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "default_locale": "en",
   "minimum_chrome_version": "116",
   "icons": {
@@ -40,7 +40,7 @@
     },
     {
       "matches": ["https://x.com/*", "https://twitter.com/*"],
-      "js": ["lib/defaults.js", "content/common.js", "content/x.js"],
+      "js": ["lib/defaults.js", "content/common.js", "content/x-dom.js", "content/x.js"],
       "run_at": "document_idle"
     },
     {

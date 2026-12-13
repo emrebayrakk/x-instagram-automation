@@ -7,7 +7,8 @@
   window.__xoHook = true;
 
   const TAG = 'xo-hook-v1';
-  const API = /\/i\/api\/(graphql|1\.1|2)\//;
+  // Eski arayüz: x.com/i/api/…  Yeni arayüz (Kasım 2026): api.x.com/graphql/<id>/<İşlem>, api.x.com/1.1/…
+  const API = /(\/i\/api\/(graphql|1\.1|2)\/|^https:\/\/api\.(x|twitter)\.com\/(graphql|1\.1|2)\/)/;
   const MAX_DEPTH = 40;
 
   const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
@@ -44,19 +45,28 @@
     };
   }
 
-  function walk(node, out, depth) {
+  // Gönderi dili: yeni arayüzde gönderi metninde lang özniteliği yok, dil filtresi buradan beslenir.
+  function pickTweet(r) {
+    const L = r.legacy;
+    if (!L || typeof L.full_text !== 'string' || !r.rest_id) return null;
+    return { id: String(r.rest_id), lang: typeof L.lang === 'string' ? L.lang : '' };
+  }
+
+  function walk(node, out, depth, tweets) {
     if (!node || typeof node !== 'object' || depth > MAX_DEPTH) return;
     if (Array.isArray(node)) {
-      for (const x of node) walk(x, out, depth + 1);
+      for (const x of node) walk(x, out, depth + 1, tweets);
       return;
     }
     if ((node.__typename === 'User' || node.rest_id) && (node.legacy || node.core)) {
       const u = pickUser(node);
       if (u && !out.has(u.h)) out.set(u.h, u);
+      const t = pickTweet(node);
+      if (t && tweets) tweets.set(t.id, t);
     }
     for (const k in node) {
       const v = node[k];
-      if (v && typeof v === 'object') walk(v, out, depth + 1);
+      if (v && typeof v === 'object') walk(v, out, depth + 1, tweets);
     }
   }
 
@@ -70,7 +80,9 @@
     let json;
     try { json = JSON.parse(text); } catch { return; }
     const users = new Map();
-    walk(json, users, 0);
+    const tweets = new Map();
+    walk(json, users, 0, tweets);
+    if (tweets.size) window.postMessage({ source: TAG, users: [], tweets: [...tweets.values()] }, location.origin);
     if (!users.size) return;
     for (const u of users.values()) {
       buffer.delete(u.h);

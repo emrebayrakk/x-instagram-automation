@@ -284,6 +284,7 @@ extension/                 Chrome eklentisi (Manifest V3) / Chrome extension
                            profile data from X's own API responses (no extra requests)
     x-awake.js             Arka plandaki sekmede X'in kaydırma/yükleme döngüsünü sürdürür
                            keeps X scrolling and loading while the tab is in the background
+    x-dom.js               X sayfa yapısı: eski (data-testid) ve yeni arayüz / X page structure: old and new UI
     x.js                   X: beğeni, takip, takipten çıkma, temizlik / like, follow, unfollow, cleanup
     instagram.js           Instagram: tarama, filtreli takip, takipten çıkma / scan, filtered follow, unfollow
   sidepanel/               Yan panel arayüzü / side panel UI
@@ -293,6 +294,7 @@ extension/                 Chrome eklentisi (Manifest V3) / Chrome extension
 
 server.js, electron-main.cjs, src/, public/   Masaüstü uygulaması / desktop app
 docs/                                         Ekran görüntüleri / screenshots (store/tr, store/en)
+test/  scripts/check.mjs                      Testler ve denetim / tests and checks (npm test, npm run lint)
 ```
 
 ## 🛠️ Geliştirme · Development
@@ -301,6 +303,9 @@ docs/                                         Ekran görüntüleri / screenshots
   _The extension needs no build step; edit the files and reload it from `chrome://extensions`._
 - İsimden cinsiyet tahmini verisi `gender-detection-from-name` paketinden üretilir: `npm install && npm run ext:names`.
   _The gender-guess data is generated from the `gender-detection-from-name` package: `npm install && npm run ext:names`._
+- **X arayüzü:** X, Kasım 2026'dan beri ülke ülke yeni bir web uygulamasına geçiyor ve yenisinde `data-testid` etiketleri yok. Eklentinin X'te sayfada aradığı her şey `extension/content/x-dom.js` içinde; önce eski etiketi, sonra yeni yapıyı dener. X yine değişirse düzeltilecek yer orası.
+  _**X UI:** since November 2026 X is moving country by country to a new web app without `data-testid` attributes. Everything the extension looks for on X pages lives in `extension/content/x-dom.js`, which tries the old attribute first and the new structure second. If X changes again, that is the file to fix._
+- **Denetim / checks:** `npm test` (x-dom.js'i eski ve yeni arayüz örneklerine karşı dener / runs x-dom.js against old and new UI fixtures) · `npm run lint` (söz dizimi, JSON, manifest dosyaları, dil anahtarları / syntax, JSON, manifest files, locale keys).
 
 ## 🙏 Teşekkür · Credits
 
