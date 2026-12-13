@@ -1356,7 +1356,7 @@ SLOTS.psettings = () => {
     ? `<label class="field"><span>${esc(T('planNext'))}</span><select data-popt="next">${others.map((o) => `<option value="${esc(o.id)}" ${o.id === p.next ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label>`
     : `<p class="note warn">${esc(T('planNoOther'))}</p>`}
     <div class="field"><span>${esc(T('qOnError'))}</span>${seg('onError', [['stop', 'planErrStop'], ['next', 'qOnErrorNext']])}</div>
-    <label class="switch"><input type="checkbox" role="switch" data-popt="fill" ${p.fill !== false ? 'checked' : ''}><i aria-hidden="true"></i><span><b>${esc(T('planFill'))}</b><small>${esc(T('planFillHint'))}</small></span></label>
+    <div class="field"><span>${esc(T('planFill'))}</span>${seg('fill', [['next', 'planFillNext'], ['following', 'planFillFollowing'], ['off', 'planFillOff']])}<small class="hint">${esc(T('planFillHint'))}</small></div>
     <div class="psched">
       <label class="switch"><input type="checkbox" role="switch" data-popt="sched-on" ${sc.on ? 'checked' : ''}><i aria-hidden="true"></i><span><b>${esc(T('planSchedule'))}</b><small>${esc(T('planScheduleOn'))}</small></span></label>
       ${sc.on ? `<div class="psched-body">
@@ -1561,6 +1561,7 @@ Object.assign(ACTIONS_EXTRA, {
       if (v === 'plan' && !planById(p.next)) { const o = S.plans.plans.find((x) => x.id !== p.id); p.next = o ? o.id : ''; }
     }
     if (k === 'onError') p.onError = v === 'next' ? 'next' : 'stop';
+    if (k === 'fill') p.fill = ['next', 'following', 'off'].includes(v) ? v : 'next';
     await savePlans(p);
     renderDynamic(['psettings', 'phead', 'pstate']);
   },
@@ -1807,15 +1808,9 @@ function confirmDialog({ title, body, ok, danger }) {
   });
 }
 
+// lib/download.js: eklentinin indirme API'si, yoksa <a download>.
 function download(name, text, type) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  return xoDownload(name, text, type).catch((e) => console.error('[xo] download', e));
 }
 
 async function copyText(text) {
@@ -2071,7 +2066,6 @@ function onQueueField(el, final) {
     if (!p) return true;
     const k = el.dataset.popt;
     if (k === 'next' && planById(el.value)) p.next = el.value;
-    if (k === 'fill') p.fill = el.checked;
     if (k === 'sched-on') {
       p.schedule.on = el.checked;
       if (p.schedule.on && !p.schedule.days.length) p.schedule.days = [1, 2, 3, 4, 5];

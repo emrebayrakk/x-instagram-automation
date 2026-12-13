@@ -25,10 +25,10 @@
   "background": {
     "service_worker": "background.js"
   },
-  "permissions": ["storage", "unlimitedStorage", "sidePanel", "alarms"],
+  "permissions": ["storage", "unlimitedStorage", "sidePanel", "alarms", "downloads"],
   "web_accessible_resources": [
     {
-      "resources": ["sidepanel/index.html", "sidepanel/style.css", "sidepanel/app.js", "lib/defaults.js", "lib/i18n.js", "lib/gender.js", "lib/names.json"],
+      "resources": ["sidepanel/index.html", "sidepanel/style.css", "sidepanel/app.js", "lib/defaults.js", "lib/i18n.js", "lib/download.js", "lib/gender.js", "lib/names.json"],
       "matches": ["https://x.com/*", "https://twitter.com/*", "https://www.instagram.com/*"]
     }
   ],

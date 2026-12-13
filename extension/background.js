@@ -318,19 +318,20 @@ async function runStep() {
 // Takip adımı hedefe ulaşmadan bittiyse eksiği sonraki takip adımının kaynağından tamamla.
 // Başlatıldıysa true döner; adım aynı kalır (panel ilerlemeyi aynı satırda gösterir).
 async function startFill(cfg, run, got) {
-  if (cfg.fill === false || run.fill) return false;
+  if (run.fill) return false;
   const steps = cfg.steps || [];
   const short = (run.target || 0) - got;
-  const src = xoPlanFillSource(steps, run.index, short, run.borrow);
+  const src = xoPlanFillSource(steps, run.index, short, run.borrow, cfg.fill);
   if (!src) return false;
   const task = QUEUE_TASK[src.step.kind];
   const sized = { ...src.step, count: src.n };
   const r = await startTask(task, { ...stepPayload(sized), overrides: stepOverrides(sized), queueStep: run.stepId });
   if (!r.ok) return false;
-  run.fill = { src: src.step.id, need: src.n, have: got };
+  run.fill = { src: src.budget.id, need: src.n, have: got };
   Object.assign(run, { phase: 'task', waitUntil: 0 });
   await saveRun(run);
-  await addLog('x', 'info', 'queueFill', { n: run.index + 1, short, got, target: run.target, m: src.index + 1, k: src.n });
+  const p = { n: run.index + 1, short, got, target: run.target, m: src.index + 1, k: src.n, h: String(src.step.target || '').trim() };
+  await addLog('x', 'info', src.from === 'account' ? (src.list === 'following' ? 'queueFillFollowing' : 'queueFillFollowers') : 'queueFill', p);
   return true;
 }
 

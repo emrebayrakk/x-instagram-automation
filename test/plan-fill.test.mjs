@@ -37,10 +37,35 @@ test('eksik, aynı türden sonraki adımdan alınır', () => {
   assert.equal(g.xoPlanFillSource(steps, 2, 5, {}), null); // beğeni adımı tamamlanmaz
 });
 
-test('eski planlarda seçenek açık, kapatılabilir', () => {
+test('tamamlama seçeneği: varsayılan sonraki adım, eski değerler okunur', () => {
   const g = helpers();
-  assert.equal(g.xoNormPlans({ plans: [{ id: 'p', steps: [] }] }).plans[0].fill, true);
-  assert.equal(g.xoNormPlans({ plans: [{ id: 'p', steps: [], fill: false }] }).plans[0].fill, false);
+  const fill = (v) => g.xoNormPlans({ plans: [{ id: 'p', steps: [], fill: v }] }).plans[0].fill;
+  assert.equal(fill(undefined), 'next');
+  assert.equal(fill(true), 'next');
+  assert.equal(fill(false), 'off');
+  assert.equal(fill('following'), 'following');
+  assert.equal(fill('off'), 'off');
+});
+
+test('aynı hesabın takip ettiklerinden tamamlama, kotayı yine sonraki adımdan düşer', () => {
+  const g = helpers();
+  const steps = [
+    { id: 's1', kind: 'follow', count: 15, source: 'followers', target: 'ali' },
+    { id: 's2', kind: 'follow', count: 15, source: 'followers', target: 'veli' }
+  ];
+  const src = g.xoPlanFillSource(steps, 0, 5, {}, 'following');
+  assert.equal(src.step.source, 'following');
+  assert.equal(src.step.target, 'ali');
+  assert.equal(src.budget.id, 's2');
+  assert.equal(src.n, 5);
+  // Kaynak zaten takip edilenlerse takipçilerine geçer.
+  assert.equal(g.xoPlanFillSource([{ ...steps[0], source: 'following' }, steps[1]], 0, 5, {}, 'following').step.source, 'followers');
+  // Hesap olmayan kaynakta sonraki adımın kaynağı kullanılır.
+  const search = [{ id: 'q', kind: 'follow', count: 15, source: 'search', target: 'kitap' }, steps[1]];
+  assert.equal(g.xoPlanFillSource(search, 0, 5, {}, 'following').step.id, 's2');
+  // Sonraki takip adımı yoksa plan toplamı aşılmasın diye tamamlanmaz.
+  assert.equal(g.xoPlanFillSource([steps[0]], 0, 5, {}, 'following'), null);
+  assert.equal(g.xoPlanFillSource(steps, 0, 5, {}, 'off'), null);
 });
 
 // Arka planı sahte chrome API'leriyle çalıştırıp bir planı uçtan uca yürüt.
@@ -124,7 +149,7 @@ test('eksik kalan takip sonraki adımın kaynağından tamamlanır ve o adımdan
 
 test('seçenek kapalıysa eksik tamamlanmaz', async () => {
   const plan = {
-    id: 'p', name: 'P', fill: false, steps: [
+    id: 'p', name: 'P', fill: 'off', steps: [
       { id: 'a', kind: 'follow', count: 15, target: 'ali' },
       { id: 'w', kind: 'wait', minutes: 15 },
       { id: 'b', kind: 'follow', count: 15, target: 'veli' }
@@ -150,4 +175,25 @@ test('sonraki adım ödünç verdiği kadar az takip eder', async () => {
   await bg.finishTask('xFollow', 3); // tamamlama
   assert.equal(followOf(bg.started[2]).sourceUser, 'veli');
   assert.equal(followOf(bg.started[2]).maxPerSession, 12);
+});
+
+test('takip ettiklerinden tamamlama uçtan uca: aynı hesabın listesi açılır', async () => {
+  const plan = {
+    id: 'p', name: 'P', fill: 'following', steps: [
+      { id: 'a', kind: 'follow', count: 15, source: 'followers', target: 'ali' },
+      { id: 'w', kind: 'wait', minutes: 15 },
+      { id: 'b', kind: 'follow', count: 15, source: 'followers', target: 'veli' }
+    ]
+  };
+  const bg = background(plan);
+  await bg.t.queueSerial(() => bg.t.startPlan('p'));
+  await bg.finishTask('xFollow', 9);
+  const f = followOf(bg.started[1]);
+  assert.equal(f.sourceList, 'following');
+  assert.equal(f.sourceUser, 'ali');
+  assert.equal(f.maxPerSession, 6);
+  assert.ok(bg.logs().includes('queueFillFollowing'));
+  await bg.finishTask('xFollow', 6);
+  assert.equal(bg.store.queueRun.phase, 'wait');
+  assert.equal(bg.store.queueRun.borrow.b, 6);
 });
